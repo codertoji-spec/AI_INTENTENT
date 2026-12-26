@@ -77,7 +77,7 @@ def test_valid_check_is_saved_as_proposed(
     assert check.path == ".intent/checks/test_int_0001.py"
     assert (project.root / check.path).read_text() == GOOD["content"]
     assert "intent(id)" in (project.checks_dir / "conftest.py").read_text()
-    assert project.load_intent("INT-0001").checks == ["CHK-0001"]
+    assert project.load_intent("INT-0001").checks == []  # linked on approval
     # The real project is untouched.
     assert (project.root / "src/words.py").read_text() == GOOD_CODE
 

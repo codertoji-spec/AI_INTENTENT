@@ -10,24 +10,26 @@ from typing import Any
 from intentc.paths import StoreError
 from intentc.yamlio import atomic_write
 
-HOOK_EVENTS = ("UserPromptSubmit", "PostToolUse", "Stop")
-HOOK_TIMEOUT_SECONDS = 5
+CAPTURE_EVENTS = ("UserPromptSubmit", "PostToolUse", "Stop")
+
+
+def executable_path() -> str:
+    # Absolute, because hooks may run with a PATH that lacks pipx's folder.
+    return shutil.which("intentc") or str(Path(sys.argv[0]).resolve())
 
 
 def install_hooks(root: Path) -> tuple[Path, bool]:
     """Return the settings file and whether it changed."""
-    # Absolute, because Claude Code may run with a PATH that lacks pipx's folder.
-    executable = shutil.which("intentc") or str(Path(sys.argv[0]).resolve())
+    executable = executable_path()
     path, old = _read(root)
     new = _without_ours(old)
     hooks = new.setdefault("hooks", {})
-    for event in HOOK_EVENTS:
-        handler = {
-            "type": "command",
-            "command": executable,
-            "args": ["hook", event],
-            "timeout": HOOK_TIMEOUT_SECONDS,
-        }
+    command = {"type": "command", "command": executable}
+    # onFailure: without it, a guard that is missing or too slow would let everything through.
+    guard = {**command, "args": ["guard"], "timeout": 15, "onFailure": "block"}
+    hooks.setdefault("PreToolUse", []).append({"hooks": [guard]})
+    for event in CAPTURE_EVENTS:
+        handler = {**command, "args": ["hook", event], "timeout": 5}
         hooks.setdefault(event, []).append({"hooks": [handler]})
     return path, _write(path, old, new)
 
@@ -53,7 +55,10 @@ def _read(root: Path) -> tuple[Path, dict[str, Any]]:
 
 def _is_ours(handler: dict[str, Any]) -> bool:
     name = Path(handler.get("command", "")).name
-    return name in ("intentc", "intentc.exe") and handler.get("args", [])[:1] == ["hook"]
+    return name in ("intentc", "intentc.exe") and handler.get("args", [])[:1] in (
+        ["hook"],
+        ["guard"],
+    )
 
 
 def _without_ours(settings: dict[str, Any]) -> dict[str, Any]:

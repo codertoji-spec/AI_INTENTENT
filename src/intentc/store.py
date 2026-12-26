@@ -70,8 +70,18 @@ class IntentStore:
     def next_check_id(self) -> str:
         return _next_id(self.checks_dir, "CHK", CHECK_ID_PATTERN)
 
+    def intent_path(self, intent_id: str) -> Path:
+        return _item_path(self.intents_dir, intent_id, INTENT_ID_PATTERN)
+
+    def check_path(self, check_id: str) -> Path:
+        return _item_path(self.checks_dir, check_id, CHECK_ID_PATTERN)
+
+    def checks_for(self, intent_id: str) -> list[Check]:
+        # Not intent.checks: that lists only what a human approved.
+        return [c for c in self.list_checks() if c.intent_id == intent_id]
+
     def save_intent(self, intent: IntentAtom) -> Path:
-        path = _item_path(self.intents_dir, intent.id, INTENT_ID_PATTERN)
+        path = self.intent_path(intent.id)
         save_model(path, intent)
         return path
 
@@ -82,24 +92,24 @@ class IntentStore:
         return [self.load_intent(i) for i in _ids(self.intents_dir, INTENT_ID_PATTERN)]
 
     def save_check(self, check: Check) -> Path:
-        path = _item_path(self.checks_dir, check.id, CHECK_ID_PATTERN)
+        path = self.check_path(check.id)
         save_model(path, check)
         return path
 
-    def save_compiled(self, intent: IntentAtom, check: Check, content: str) -> None:
-        """Save a generated check with its file, replacing the intent's previous one."""
+    def save_compiled(self, check: Check, content: str) -> None:
+        """Save a generated check with its file, replacing its previous version."""
         conftest = self.checks_dir / "conftest.py"
         if not conftest.exists():
             atomic_write(conftest, CONFTEST)
-        old = _item_path(self.checks_dir, check.id, CHECK_ID_PATTERN)
-        if old.exists() and (old_file := self.load_check(check.id).path) and old_file != check.path:
+        if (
+            self.check_path(check.id).exists()
+            and (old_file := self.load_check(check.id).path)
+            and old_file != check.path
+        ):
             (self.root / old_file).unlink(missing_ok=True)
         if check.path:
             atomic_write(self.root / check.path, content)
         self.save_check(check)
-        if check.id not in intent.checks:
-            intent.checks = [*intent.checks, check.id]
-            self.save_intent(intent)
 
     def load_check(self, check_id: str) -> Check:
         return _load(self.checks_dir, check_id, CHECK_ID_PATTERN, Check)

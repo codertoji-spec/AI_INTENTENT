@@ -9,7 +9,8 @@ from typing import Annotated, Any
 
 import typer
 
-from intentc.capture.install import install_hooks, uninstall_hooks
+from intentc import approval, manifest
+from intentc.capture.install import executable_path, install_hooks, uninstall_hooks
 from intentc.capture.sessions import (
     extracted_up_to,
     list_sessions,
@@ -21,6 +22,7 @@ from intentc.compiler import compile_intent
 from intentc.compiler import estimate_cost as estimate_compile_cost
 from intentc.extract import conversation, estimate_cost
 from intentc.extract import extract as extract_intents
+from intentc.githook import install_git_hook, uninstall_git_hook
 from intentc.llm import ClaudeCli, LLMError
 from intentc.log import get_logger
 from intentc.models import CheckStatus, IntentStatus, Verdict, utc_now
@@ -152,15 +154,25 @@ def _print_fields(data: dict[str, Any], indent: str = "") -> None:
 
 
 @app.command()
-def install(as_json: JsonFlag = False) -> None:
-    """Add the capture hooks to this project's Claude Code settings."""
+def install(
+    git_hook: Annotated[
+        bool, typer.Option("--git-hook", help="Also check approved files before each commit.")
+    ] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Add the recording and guard hooks to this project's Claude Code settings."""
     with _report_errors(as_json):
-        path, changed = install_hooks(find_root())
+        root = find_root()
+        path, changed = install_hooks(root)
+        git_changed = install_git_hook(root, executable_path()) if git_hook else False
         if as_json:
-            _print_json({"settings": str(path), "changed": changed})
-        elif changed:
+            _print_json({"settings": str(path), "changed": changed, "git_changed": git_changed})
+            return
+        if changed:
             typer.echo(f"Added hooks to {path}\nThis file is personal: keep it out of git.")
-        else:
+        if git_changed:
+            typer.echo("Added the git pre-commit hook.")
+        if not changed and not git_changed:
             typer.echo("Hooks are already installed. Nothing changed.")
 
 
@@ -168,11 +180,15 @@ def install(as_json: JsonFlag = False) -> None:
 def uninstall(as_json: JsonFlag = False) -> None:
     """Remove intentc's hooks. Your other hooks and .intent/ are kept."""
     with _report_errors(as_json):
-        path, changed = uninstall_hooks(find_root())
+        root = find_root()
+        path, changed = uninstall_hooks(root)
+        git_changed = uninstall_git_hook(root)
         if as_json:
-            _print_json({"settings": str(path), "changed": changed})
+            _print_json({"settings": str(path), "changed": changed, "git_changed": git_changed})
+        elif changed or git_changed:
+            typer.echo("Removed intentc's hooks.")
         else:
-            typer.echo(f"Removed hooks from {path}" if changed else "No intentc hooks found.")
+            typer.echo("No intentc hooks found.")
 
 
 @app.command()
@@ -322,22 +338,23 @@ def compile_checks(
             intents = [
                 i
                 for i in store.list_intents()
-                if i.status == IntentStatus.APPROVED and not i.checks
+                if i.status == IntentStatus.APPROVED and not store.checks_for(i.id)
             ]
         for intent in intents:
             if intent.status != IntentStatus.APPROVED:
                 raise StoreError(f"{intent.id} is {intent.status}; approve it first")
             # Otherwise an agent could swap an approved check for a new one.
-            if any(store.load_check(c).status == CheckStatus.APPROVED for c in intent.checks):
+            if any(c.status == CheckStatus.APPROVED for c in store.checks_for(intent.id)):
                 raise StoreError(f"{intent.id} already has an approved check")
         cost = sum(estimate_compile_cost(root, i) for i in intents)
         _confirm_cost(cost, config.cost_warning_tokens, yes)
 
         checks = []
         for intent in intents:
-            check_id = intent.checks[0] if intent.checks else store.next_check_id()
+            previous = store.checks_for(intent.id)
+            check_id = previous[0].id if previous else store.next_check_id()
             check, content = compile_intent(ClaudeCli(config.model), root, intent, check_id)
-            store.save_compiled(intent, check, content)
+            store.save_compiled(check, content)
             get_logger(root).info("compile %s %s %s", intent.id, check.id, check.status)
             checks.append(check)
             if not as_json:
@@ -354,3 +371,66 @@ def compile_checks(
             _print_json([c.model_dump(mode="json") for c in checks])
         elif not checks:
             typer.echo("No approved intents without a check.")
+
+
+@app.command()
+def approve(
+    intent_id: Annotated[str, typer.Argument(metavar="ID")],
+    checks: Annotated[
+        bool, typer.Option("--checks", help="Also review the intent's generated check.")
+    ] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Review and approve an intent. Only works for a human at a terminal."""
+    with _report_errors(as_json):
+        approval.require_human()
+        store = IntentStore(find_root())
+        approved = approval.approve(store, store.load_intent(intent_id), checks)
+        _report_approved(store, approved, as_json)
+
+
+@app.command()
+def edit(
+    intent_id: Annotated[str, typer.Argument(metavar="ID")], as_json: JsonFlag = False
+) -> None:
+    """Change an intent in $EDITOR. Editing an approved intent creates a new one."""
+    with _report_errors(as_json):
+        approval.require_human()
+        store = IntentStore(find_root())
+        approved = approval.edit(store, store.load_intent(intent_id))
+        _report_approved(store, [approved] if approved else [], as_json)
+
+
+def _report_approved(store: IntentStore, ids: list[str], as_json: bool) -> None:
+    get_logger(store.root).info("approved %s", ids)
+    if as_json:
+        _print_json({"approved": ids})
+    else:
+        typer.echo(f"Approved {', '.join(ids)}" if ids else "Nothing approved.")
+
+
+@app.command()
+def verify(
+    integrity_only: Annotated[
+        bool, typer.Option("--integrity-only", help="Only compare files with the manifest.")
+    ] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Check that approved intents and checks are unchanged."""
+    with _report_errors(as_json):
+        if not integrity_only:
+            raise StoreError("Running the checks is not built yet. Use --integrity-only.")
+        store = IntentStore(find_root())
+        problems = manifest.find_problems(store)
+        get_logger(store.root).info("integrity problems=%s", problems)
+        if as_json:
+            _print_json({"ok": not problems, "problems": problems})
+        elif problems:
+            typer.echo("intentc: approved intents or checks were tampered with:", err=True)
+            for name, problem in problems.items():
+                typer.echo(f"  {name}: {problem}", err=True)
+            typer.echo("Restore them from git, or review them with `intentc approve`.", err=True)
+        else:
+            typer.echo("Approved intents and checks are unchanged.")
+        if problems:
+            raise typer.Exit(1)

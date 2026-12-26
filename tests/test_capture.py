@@ -141,7 +141,7 @@ def test_damaged_session_lines_keep_numbering(tmp_path: Path) -> None:
 USER_SETTINGS = {
     "model": "opus",
     "hooks": {
-        "PreToolUse": [],
+        "Notification": [],
         "Stop": [{"hooks": [{"type": "command", "command": "say done"}]}],
     },
 }
@@ -159,6 +159,8 @@ def test_install_and_uninstall_keep_user_settings(project: Path) -> None:
     assert installed["hooks"]["Stop"][0] == USER_SETTINGS["hooks"]["Stop"][0]  # type: ignore[index]
     assert len(installed["hooks"]["Stop"]) == 2
     assert {"UserPromptSubmit", "PostToolUse"} <= set(installed["hooks"])
+    guard = installed["hooks"]["PreToolUse"][0]
+    assert guard["hooks"][0]["onFailure"] == "block" and "matcher" not in guard
     assert path.with_name("settings.local.json.intentc-backup").read_text() == original
 
     assert "already installed" in runner.invoke(app, ["install"]).stdout

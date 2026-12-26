@@ -3,10 +3,9 @@
 Capture what you meant while working with AI, turn it into checks the AI cannot
 edit, and attach a receipt to every change so you review only exceptions.
 
-**Status: milestone 4 of 7.** Storage, session capture, intent extraction and check
-generation work, but the AI steps have only been tested with recorded replies.
-Approval and enforcement are not built yet: until then, approve an intent by setting
-`status: approved` in its file.
+**Status: milestone 5 of 7.** Everything up to approval and enforcement works, but the
+AI steps have only been tested with recorded replies. Running the checks and writing
+receipts is not built yet.
 
 ## Install
 
@@ -21,7 +20,7 @@ pipx install .
 | `intentc init [--force]` | Create `.intent/`. `--force` resets config; intents and checks are kept. |
 | `intentc list [--status approved]` | List intents. |
 | `intentc show INT-0001` | Show one intent or check. |
-| `intentc install` | Record Claude Code sessions in this project (adds hooks to `.claude/settings.local.json`, after a backup). |
+| `intentc install [--git-hook]` | Record Claude Code sessions and guard `.intent/` (adds hooks to `.claude/settings.local.json`, after a backup). `--git-hook` also checks approved files before each commit. |
 | `intentc uninstall` | Remove those hooks. Your other hooks and `.intent/` are kept. |
 | `intentc sessions` | List recorded sessions. |
 | `intentc extract [--session ID] [--dry-run] [--yes]` | Find intents in new sessions and save them as proposed. `--dry-run` explains what was dropped. |
@@ -30,6 +29,9 @@ pipx install .
 Sessions are stored in `.intent/sessions/`, which is gitignored. Common secret
 formats are redacted before anything is written, but no filter catches everything.
 | `intentc compile [ID]... [--all-approved] [--yes]` | Generate a check for approved intents, saved as proposed. |
+| `intentc approve INT-0001 [--checks]` | Review and approve an intent, or with `--checks` its check too. Humans only. |
+| `intentc edit INT-0001` | Change an intent in `$EDITOR`. An approved one is replaced by a new intent. Humans only. |
+| `intentc verify --integrity-only` | Check that approved files are unchanged. |
 
 `extract` sends the redacted conversation to Claude through `claude -p`, so it needs
 the Claude Code CLI, logged in once with `/login`. It counts against your plan.
@@ -39,6 +41,18 @@ separate call, that source code, to make a version that breaks the rule. A check
 only if it fails on the broken version. **This runs AI-written code on your computer
 before you have reviewed it.** It runs in a temporary copy, without `.env` files or
 secret-looking environment variables, but it is not a sandbox.
+
+## What the guard can and cannot do
+
+The guard blocks Claude Code from changing `.intent/` or its own settings, and from
+approving anything. It blocks when in doubt, so it sometimes refuses a harmless command.
+
+It reads commands as text, so a script that builds the path while running can get past
+it. `manifest.lock` holds a fingerprint of every approved file, and `verify` reports any
+that changed. A script could rewrite the manifest too, so commit `.intent/` to git and
+look at changes to it in review: that history is the final safeguard.
+
+## Requirements for checks
 
 Checks need `pytest` and `hypothesis` in your project's environment, and
 [Semgrep](https://semgrep.dev) for some rules: `uv tool install semgrep`.
