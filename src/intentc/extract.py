@@ -26,15 +26,16 @@ EXTRACTION_PROMPT = """\
 You extract durable developer intent from a conversation between a developer
 (user) and an AI coding assistant (agent). An intent is a statement that should
 remain true about the software after the conversation ends. Kinds:
-- goal: what the software must achieve
-- constraint: something that must always or never be true
-- decision: a chosen approach
+- goal: an outcome the software must achieve, beyond the task being asked for
+- constraint: how the software must always or never behave, whoever proposed it
+- decision: a chosen technology, tool or design, picked from possible others
 - rejected_alternative: an option explicitly ruled out
 - assumption: something treated as given
 
 Extract ONLY binding statements: stated as a requirement or decision by the
 user, or an agent proposal the user clearly accepted.
-NOT binding: brainstorming or questions ("maybe Redis?"), temporary steps
+NOT binding: the task itself ("build a login page"; extract only the rules that
+come with it), brainstorming or questions ("maybe Redis?"), temporary steps
 ("show me the file"), debugging chatter ("try printing x"), unaccepted agent
 suggestions, vague wishes ("make it nice").
 

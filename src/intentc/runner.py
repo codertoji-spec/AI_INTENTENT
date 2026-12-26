@@ -99,7 +99,9 @@ def validate_semgrep(rule: Path, copy: Path) -> Run:
 def scan_semgrep(copy: Path, rules: list[Path]) -> dict[str, Any] | str:
     """Return Semgrep's JSON report, or why there is none."""
     configs = [arg for rule in rules for arg in ("--config", str(rule))]
-    done = run_in_copy([*_semgrep(), "--json", "--exclude", ".intent", *configs, "."], copy)
+    # Without --project-root, a git repository around the copy changes what paths.include means.
+    options = ["--json", "--project-root", ".", "--exclude", ".intent"]
+    done = run_in_copy([*_semgrep(), *options, *configs, "."], copy)
     if done is None:
         return "timed out"
     if done.returncode != 0:

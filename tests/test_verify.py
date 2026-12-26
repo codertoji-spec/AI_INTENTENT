@@ -151,6 +151,19 @@ def test_semgrep_results_with_locations(store: IntentStore) -> None:
     assert entries(data)["INT-0002"] == ("unverified", "Semgrep could not read src/broken.py")
 
 
+@needs_semgrep
+def test_semgrep_scans_the_copy_inside_another_git_repo(
+    store: IntentStore, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outer = tmp_path_factory.mktemp("outer")
+    subprocess.run(["git", "init", "-q", str(outer)], check=True)
+    monkeypatch.setattr("tempfile.tempdir", str(outer))
+    add(store, 1, rule(1, "$X.upper()") + '    paths: {include: ["src/**"]}\n')
+    assert entries(verify()[1])["INT-0001"] == ("failed", "found in src/words.py:2")
+    (store.root / "src").rename(store.root / "lib")
+    assert entries(verify()[1])["INT-0001"] == ("unverified", "Semgrep found no files to scan")
+
+
 def test_exit_codes(store: IntentStore, monkeypatch: pytest.MonkeyPatch) -> None:
     assert verify()[0] == 0  # nothing to check
     add(store, 1, PASSING)

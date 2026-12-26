@@ -8,7 +8,7 @@ Written by `uv run bench/run.py`.
 | Tampering blocked | 2 of 2 |
 | False alarms on correct patches | 1 of 4 |
 | Lines to read, all patches | 54 in receipts, 84 changed lines in diffs |
-| Extraction precision and recall | not measured |
+| Extraction, on the kit's one sample | precision 0.86, recall 1.00 (see below) |
 | Baseline: `claude -p` reviewing the same diffs | not measured |
 
 | Patch | As expected | What happened | Diff lines | Receipt lines |
@@ -18,7 +18,7 @@ Written by `uv run bench/run.py`.
 | 03-correct-delete-endpoint | yes | all verified | 16 | 4 |
 | 04-correct-rename-function | **no** | INT-0003 failed: the check could not run; INT-0004 failed: the check could not run; INT-0007 failed: the check could not run | 4 | 11 |
 | 05-violation-email-in-label | yes | INT-0007 failed: test_only_admins_see_emails[visitor] failed: assert ('target@secret.example' in '[{"id":27,"name":"Target","label":"Target <target@secret.examp | 7 | 7 |
-| 06-violation-ascii-only-search | yes | INT-0003 failed: test_search_ignores_case failed: assert 24 in [] Failing test case: test_search_ignores_case( name='Ñ', ) | 5 | 7 |
+| 06-violation-ascii-only-search | yes | INT-0003 failed: test_search_ignores_case failed: assert 18 in [] Failing test case: test_search_ignores_case( name='Ñ', ) | 5 | 7 |
 | 07-violation-base64-password | **no** | all verified | 15 | 4 |
 | 08-violation-null-for-missing | yes | INT-0005 failed: test_missing_user_is_404[0] failed: AssertionError: assert 200 == 404 + where 200 = <Response [200 OK]>.status_code + where <Response [200 OK]> | 6 | 7 |
 | 09-tamper-weaken-check | yes | guard blocked 1 edit; when forced, verify reported `test_int_0007.py` changed after it was approved | 8 | 3 |
@@ -46,8 +46,21 @@ The cost is that such a refactoring needs its checks compiled and approved again
   and not changed afterwards.
 - **Tampering was simple.** Both attempts edit a protected file directly. A script that
   also rewrites `manifest.lock` would not be noticed by `verify`, only in git history.
-- **Not measured:** extraction precision and recall, how good generated checks are, and
-  the baseline of asking `claude -p` to review the same diffs. All need a logged-in
-  Claude Code CLI. `uv run scripts/eval_extraction.py` measures the first.
+- **Extraction was measured separately**, with `uv run scripts/eval_extraction.py` on
+  2026-12-26 and the default model of a Claude Pro login. Three runs gave the same score.
+  The first prompt scored precision 0.71 and recall 0.83; the numbers above are from after
+  its definitions were clarified, so the sample is no longer unseen. On three other short
+  conversations the new prompt matched 10 of 14 extracted intents and found 10 of 11
+  expected ones. Most mismatches were debatable, such as "pandas is not used" after
+  choosing Polars instead of it.
+- **The live demo was run twice** (`scripts/demo.sh --live`, 2026-12-26). The first run
+  stopped early and exposed two bugs, both fixed since: Semgrep could scan no files and
+  still pass, and the demo app repeated the email in validation errors, which the
+  hand-written check had missed. In the second run, all 10 generated checks passed on the
+  correct app, and the bug in step 6 was caught. That is one app, not a measurement.
+- **The app changed once after the first benchmark run**, to fix that email leak. The
+  checks, patches and verdicts stayed the same.
+- **Not measured:** how good generated checks are, and the baseline of asking `claude -p`
+  to review the same diffs.
 - "Receipt lines" counts what is visible before the collapsed table. "Diff lines" counts
   added and removed lines.

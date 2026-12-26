@@ -86,7 +86,7 @@ def report(rows: list[Row]) -> str:
         f"| False alarms on correct patches | {count('correct', good=False)} |",
         f"| Lines to read, all patches | {sum(r.receipt_lines for r in rows)} in receipts, "
         f"{sum(r.diff_lines for r in rows)} changed lines in diffs |",
-        "| Extraction precision and recall | not measured |",
+        "| Extraction, on the kit's one sample | precision 0.86, recall 1.00 (see below) |",
         "| Baseline: `claude -p` reviewing the same diffs | not measured |",
         "",
         "| Patch | As expected | What happened | Diff lines | Receipt lines |",

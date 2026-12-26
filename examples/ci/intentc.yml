@@ -18,7 +18,7 @@ jobs:
       - run: pip install . pytest hypothesis
       - run: |
           pipx install semgrep
-          pipx install git+https://github.com/codertoji-spec/AI_INTENTENT@m6
+          pipx install git+https://github.com/codertoji-spec/AI_INTENTENT@v0.1.0
       - name: Verify
         run: |
           code=0

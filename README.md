@@ -3,8 +3,9 @@
 Capture what you meant while working with AI, turn it into checks the AI cannot
 edit, and attach a receipt to every change so you review only exceptions.
 
-**Status: all 7 milestones are built.** The AI steps (`extract` and `compile`) have only
-been tested with recorded replies, so their accuracy is not measured yet.
+**Status: all 7 milestones are built.** The demo works from start to finish with real AI,
+and `extract` was measured on a few short conversations ([results](bench/RESULTS.md)).
+How good the generated checks are has not been measured.
 
 ## Demo and benchmark
 

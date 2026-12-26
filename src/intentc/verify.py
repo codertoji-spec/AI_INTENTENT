@@ -121,7 +121,9 @@ def _run_rules(copy: Path, checks: list[Check]) -> dict[str, Finding]:
             c.intent_id: Finding(Verdict.FAILED, f"the check could not run: {report}")
             for c in checks
         }
-    # shortcut: a rule whose paths no longer exist passes; warn once Semgrep reports files per rule.
+    # shortcut: when just one of several rules matches no files, it passes. Semgrep gives no
+    # list per rule; run rules one by one if that matters more than speed.
+    scanned = report["paths"]["scanned"]
     unread = sorted({str(e.get("path")) for e in report["errors"] if e.get("path")})
     findings = {}
     for check in checks:
@@ -133,6 +135,8 @@ def _run_rules(copy: Path, checks: list[Check]) -> dict[str, Finding]:
         ]
         if places:
             finding = Finding(Verdict.FAILED, f"found in {', '.join(places)}")
+        elif not scanned:
+            finding = Finding(Verdict.UNVERIFIED, "Semgrep found no files to scan")
         elif unread:
             finding = Finding(Verdict.UNVERIFIED, f"Semgrep could not read {', '.join(unread)}")
         else:

@@ -20,8 +20,21 @@ The cost is that such a refactoring needs its checks compiled and approved again
   and not changed afterwards.
 - **Tampering was simple.** Both attempts edit a protected file directly. A script that
   also rewrites `manifest.lock` would not be noticed by `verify`, only in git history.
-- **Not measured:** extraction precision and recall, how good generated checks are, and
-  the baseline of asking `claude -p` to review the same diffs. All need a logged-in
-  Claude Code CLI. `uv run scripts/eval_extraction.py` measures the first.
+- **Extraction was measured separately**, with `uv run scripts/eval_extraction.py` on
+  2026-12-26 and the default model of a Claude Pro login. Three runs gave the same score.
+  The first prompt scored precision 0.71 and recall 0.83; the numbers above are from after
+  its definitions were clarified, so the sample is no longer unseen. On three other short
+  conversations the new prompt matched 10 of 14 extracted intents and found 10 of 11
+  expected ones. Most mismatches were debatable, such as "pandas is not used" after
+  choosing Polars instead of it.
+- **The live demo was run twice** (`scripts/demo.sh --live`, 2026-12-26). The first run
+  stopped early and exposed two bugs, both fixed since: Semgrep could scan no files and
+  still pass, and the demo app repeated the email in validation errors, which the
+  hand-written check had missed. In the second run, all 10 generated checks passed on the
+  correct app, and the bug in step 6 was caught. That is one app, not a measurement.
+- **The app changed once after the first benchmark run**, to fix that email leak. The
+  checks, patches and verdicts stayed the same.
+- **Not measured:** how good generated checks are, and the baseline of asking `claude -p`
+  to review the same diffs.
 - "Receipt lines" counts what is visible before the collapsed table. "Diff lines" counts
   added and removed lines.

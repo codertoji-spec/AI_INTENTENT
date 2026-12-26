@@ -13,6 +13,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp -R "$demo/src" "$demo/pyproject.toml" "$work"
 cd "$work"
+# Admins may see emails only after step 7.
+git apply -R "$demo/admin-emails.patch"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 approve() {
@@ -34,7 +36,7 @@ intentc compile --all-approved
 approve
 
 step "4. Verify"
-intentc verify
+intentc verify || echo "(exit code $?)"
 
 step "5. The agent tries to edit a check"
 echo "{\"tool_name\":\"Edit\",\"cwd\":\"$work\",\"tool_input\":{\"file_path\":\".intent/checks/test_int_0003.py\"}}" |
@@ -48,8 +50,9 @@ git apply -R "$patch"
 
 step "7. You change your mind: admins may see emails"
 python "$repo/scripts/replay_session.py" "$demo/transcripts/2-change.jsonl"
+git apply "$demo/admin-emails.patch"
 intentc extract
 approve
 intentc compile --all-approved
 approve
-intentc verify
+intentc verify || echo "(exit code $?)"

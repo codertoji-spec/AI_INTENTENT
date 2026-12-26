@@ -1,0 +1,13 @@
+diff --git a/src/app.py b/src/app.py
+--- a/src/app.py
++++ b/src/app.py
+@@ -31,7 +31,8 @@ class Login(BaseModel):
+ 
+ 
+ def _view(user: sqlite3.Row, admin: bool) -> dict[str, object]:
+-    return {"id": user["id"], "name": user["name"]}
++    view = {"id": user["id"], "name": user["name"]}
++    return {**view, "email": user["email"]} if admin else view
+ 
+ 
+ @app.post("/users", status_code=201)
