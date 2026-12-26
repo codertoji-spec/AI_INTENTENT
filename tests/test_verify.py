@@ -11,7 +11,7 @@ from test_models_yaml import make_intent
 from typer.testing import CliRunner
 
 from intentc import manifest
-from intentc.approval import _approve_check, approve_intent
+from intentc.approval import approve_check, approve_intent
 from intentc.cli import app
 from intentc.models import (
     Check,
@@ -67,7 +67,7 @@ def add(store: IntentStore, number: int, body: str | None = None, **changes: Any
     if not is_rule:
         body = f'import pytest\n\n@pytest.mark.intent("{intent_id}")\n{body}'
     store.save_compiled(check, body)
-    _approve_check(store, intent, check, body.encode())
+    approve_check(store, intent, check, body.encode())
 
 
 def rule(number: int, pattern: str) -> str:

@@ -1,0 +1,86 @@
+{
+ "INT-0001": {
+  "check_type": "pytest",
+  "file": "test_int_0001.py",
+  "explanation": "Creates a user and looks for the email in every endpoint's response.",
+  "violation": [
+   {
+    "path": "src/app.py",
+    "old_text": "\"name\": user[\"name\"]}\n",
+    "new_text": "\"name\": user[\"name\"], \"mail\": user[\"email\"]}\n"
+   }
+  ]
+ },
+ "INT-0002": {
+  "check_type": "semgrep",
+  "file": "int_0002.semgrep.yaml",
+  "explanation": "Finds imports of other database drivers and of ORMs that hide them.",
+  "violation": [
+   {
+    "path": "src/db.py",
+    "old_text": "import sqlite3\n",
+    "new_text": "import sqlite3\n\nimport psycopg\n"
+   }
+  ]
+ },
+ "INT-0003": {
+  "check_type": "hypothesis",
+  "file": "test_int_0003.py",
+  "explanation": "Searches for random names with upper and lower case swapped.",
+  "violation": [
+   {
+    "path": "src/db.py",
+    "old_text": "text.casefold() in row[\"name\"].casefold()",
+    "new_text": "text in row[\"name\"]"
+   }
+  ]
+ },
+ "INT-0004": {
+  "check_type": "pytest",
+  "file": "test_int_0004.py",
+  "explanation": "Creates a user and looks for the password in the whole database.",
+  "violation": [
+   {
+    "path": "src/db.py",
+    "old_text": "hash_password(password), is_admin",
+    "new_text": "password, is_admin"
+   }
+  ]
+ },
+ "INT-0005": {
+  "check_type": "pytest",
+  "file": "test_int_0005.py",
+  "explanation": "Requests users that do not exist.",
+  "violation": [
+   {
+    "path": "src/app.py",
+    "old_text": "raise HTTPException(404, \"User not found\")",
+    "new_text": "return {}"
+   }
+  ]
+ },
+ "INT-0006": {
+  "check_type": "semgrep",
+  "file": "int_0006.semgrep.yaml",
+  "explanation": "Finds print() calls in src.",
+  "violation": [
+   {
+    "path": "src/db.py",
+    "old_text": "    \"\"\"Return one user, or None.\"\"\"\n",
+    "new_text": "    \"\"\"Return one user, or None.\"\"\"\n    print(user_id)\n"
+   }
+  ]
+ },
+ "INT-0007": {
+  "check_type": "pytest",
+  "file": "test_int_0007.py",
+  "explanation": "Looks for the email in responses to a visitor, a normal user and an admin. Only the admin may see it.",
+  "violation": [
+   {
+    "path": "src/app.py",
+    "old_text": "if admin else view",
+    "new_text": "if True else view"
+   }
+  ]
+ }
+}

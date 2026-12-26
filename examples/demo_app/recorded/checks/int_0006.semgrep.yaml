@@ -1,0 +1,7 @@
+rules:
+  - id: intent-INT-0006
+    message: "INT-0006: use logging, not print()"
+    languages: [python]
+    severity: ERROR
+    paths: {include: ["src/"]}
+    pattern: print(...)

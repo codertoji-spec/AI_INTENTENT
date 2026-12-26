@@ -1,0 +1,15 @@
+diff --git a/src/db.py b/src/db.py
+--- a/src/db.py
++++ b/src/db.py
+@@ -48,8 +48,9 @@ def get_user(user_id: int) -> sqlite3.Row | None:
+ def search_users(text: str) -> list[sqlite3.Row]:
+     """Return users whose name contains the text."""
+     with connect() as db:
+-        rows = db.execute("SELECT * FROM users ORDER BY id").fetchall()
+-    return [row for row in rows if text.casefold() in row["name"].casefold()]
++        # LIKE ignores case, so the database can do the filtering.
++        query = "SELECT * FROM users WHERE name LIKE ? ORDER BY id"
++        return db.execute(query, (f"%{text}%",)).fetchall()
+ 
+ 
+ def log_in(user_id: int, password: str) -> str | None:

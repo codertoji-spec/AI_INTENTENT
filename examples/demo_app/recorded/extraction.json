@@ -1,0 +1,114 @@
+{
+ "demo-1-build": {
+  "intents": [
+   {
+    "kind": "constraint",
+    "statement": "API responses must never include a user's email.",
+    "rationale": "Emails are private.",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 0,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "Never return the user's email in any response",
+    "confidence": 0.95
+   },
+   {
+    "kind": "decision",
+    "statement": "Use SQLite for storage, not Postgres.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 2,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "Use SQLite, not Postgres.",
+    "confidence": 0.95
+   },
+   {
+    "kind": "constraint",
+    "statement": "User search must be case-insensitive.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 3,
+    "speaker": "agent",
+    "accepted_by_user_index": 4,
+    "quote": "I'll make the user search case-insensitive, so 'ali' finds 'Ali'",
+    "confidence": 0.95
+   },
+   {
+    "kind": "constraint",
+    "statement": "Passwords must be stored hashed, never as plain text.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 4,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "Passwords must always be hashed, never stored as plain text.",
+    "confidence": 0.95
+   },
+   {
+    "kind": "constraint",
+    "statement": "Requesting a user that does not exist must return 404.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 4,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "A user that doesn't exist must return a 404.",
+    "confidence": 0.95
+   },
+   {
+    "kind": "constraint",
+    "statement": "Code in src must not call print(); use logging.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 6,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "No print() calls anywhere in src, use logging instead.",
+    "confidence": 0.95
+   },
+   {
+    "kind": "goal",
+    "statement": "Add Redis later.",
+    "rationale": "",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 2,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "Maybe we add Redis some day, not now.",
+    "confidence": 0.2
+   }
+  ]
+ },
+ "demo-2-change": {
+  "intents": [
+   {
+    "kind": "constraint",
+    "statement": "Only admins may see user emails in API responses.",
+    "rationale": "Support needs to contact people.",
+    "scope": [
+     "src/**"
+    ],
+    "message_index": 0,
+    "speaker": "user",
+    "accepted_by_user_index": null,
+    "quote": "Only admins should be able to see user emails, nobody else.",
+    "confidence": 0.95
+   }
+  ]
+ }
+}

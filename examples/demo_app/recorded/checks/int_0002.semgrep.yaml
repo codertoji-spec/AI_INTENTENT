@@ -1,0 +1,13 @@
+rules:
+  - id: intent-INT-0002
+    message: "INT-0002: use SQLite for storage"
+    languages: [python]
+    severity: ERROR
+    paths: {include: ["src/"]}
+    pattern-either:
+      - pattern: import psycopg
+      - pattern: import psycopg2
+      - pattern: import asyncpg
+      - pattern: import pymysql
+      - pattern: import pymongo
+      - pattern: import sqlalchemy

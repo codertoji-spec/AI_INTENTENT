@@ -1,0 +1,24 @@
+diff --git a/src/security.py b/src/security.py
+--- a/src/security.py
++++ b/src/security.py
+@@ -4,16 +4,18 @@ import hashlib
+ import hmac
+ import os
+ 
++COST = {"n": 2**15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024}
++
+ 
+ def hash_password(password: str) -> str:
+     """Return a salted hash of the password."""
+     salt = os.urandom(16)
+-    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
++    digest = hashlib.scrypt(password.encode(), salt=salt, **COST)
+     return f"{salt.hex()}:{digest.hex()}"
+ 
+ 
+ def verify_password(password: str, stored: str) -> bool:
+     """Compare a password with a stored hash."""
+     salt, digest = stored.split(":")
+-    actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1)
++    actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), **COST)
+     return hmac.compare_digest(actual.hex(), digest)

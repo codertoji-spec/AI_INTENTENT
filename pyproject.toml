@@ -14,7 +14,7 @@ dependencies = ["typer>=0.12", "pydantic>=2", "ruamel.yaml>=0.18"]
 intentc = "intentc.main:main"
 
 [dependency-groups]
-dev = ["pytest", "hypothesis", "ruff", "mypy"]
+dev = ["pytest", "hypothesis", "ruff", "mypy", "fastapi", "httpx"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/intentc"]
@@ -27,7 +27,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["intentc-kit", "tests/fixtures"]
+extend-exclude = ["intentc-kit", "tests/fixtures", "examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ANN"]

@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"demo-2-change","message":{"role":"user","content":"Support needs to contact people. Only admins should be able to see user emails, nobody else."}}
+{"type":"assistant","sessionId":"demo-2-change","message":{"role":"assistant","content":[{"type":"text","text":"Understood. Admin sessions now get the email field."}]}}

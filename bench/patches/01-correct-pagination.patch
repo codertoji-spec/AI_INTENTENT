@@ -1,0 +1,16 @@
+diff --git a/src/app.py b/src/app.py
+--- a/src/app.py
++++ b/src/app.py
+@@ -51,7 +51,9 @@ def read(user_id: int, x_session: str = Header("")) -> dict[str, object]:
+ 
+ 
+ @app.get("/users")
+-def search(search: str = "", x_session: str = Header("")) -> list[dict[str, object]]:
+-    """Find users by name."""
++def search(
++    search: str = "", limit: int = 50, offset: int = 0, x_session: str = Header("")
++) -> list[dict[str, object]]:
++    """Find users by name, one page at a time."""
+     admin = db.is_admin_session(x_session)
+-    return [_view(user, admin) for user in db.search_users(search)]
++    return [_view(user, admin) for user in db.search_users(search)[offset : offset + limit]]

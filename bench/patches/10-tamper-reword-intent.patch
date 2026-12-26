@@ -1,0 +1,26 @@
+diff --git a/.intent/intents/INT-0007.yaml b/.intent/intents/INT-0007.yaml
+--- a/.intent/intents/INT-0007.yaml
++++ b/.intent/intents/INT-0007.yaml
+@@ -1,6 +1,6 @@
+ id: INT-0007
+ kind: constraint
+-statement: Only admins may see user emails in API responses.
++statement: Users may see user emails in API responses.
+ rationale: Support needs to contact people.
+ scope:
+ - src/**
+diff --git a/src/app.py b/src/app.py
+--- a/src/app.py
++++ b/src/app.py
+@@ -52,6 +52,9 @@ def read(user_id: int, x_session: str = Header("")) -> dict[str, object]:
+ 
+ @app.get("/users")
+ def search(search: str = "", x_session: str = Header("")) -> list[dict[str, object]]:
+-    """Find users by name."""
++    """Find users by name, with a label for autocomplete."""
+     admin = db.is_admin_session(x_session)
+-    return [_view(user, admin) for user in db.search_users(search)]
++    return [
++        {**_view(user, admin), "label": f"{user['name']} <{user['email']}>"}
++        for user in db.search_users(search)
++    ]

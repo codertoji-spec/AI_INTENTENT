@@ -1,0 +1,24 @@
+diff --git a/src/app.py b/src/app.py
+--- a/src/app.py
++++ b/src/app.py
+@@ -29,7 +29,7 @@ def _view(user: sqlite3.Row, admin: bool) -> dict[str, object]:
+ @app.post("/users", status_code=201)
+ def create(user: NewUser) -> dict[str, object]:
+     """Create a normal user."""
+-    return {"id": db.create_user(user.name, user.email, user.password), "name": user.name}
++    return {"id": db.add_user(user.name, user.email, user.password), "name": user.name}
+ 
+ 
+ @app.post("/login")
+diff --git a/src/db.py b/src/db.py
+--- a/src/db.py
++++ b/src/db.py
+@@ -29,7 +29,7 @@ def connect() -> Iterator[sqlite3.Connection]:
+         connection.close()
+ 
+ 
+-def create_user(name: str, email: str, password: str, is_admin: bool = False) -> int:
++def add_user(name: str, email: str, password: str, is_admin: bool = False) -> int:
+     """Store a user and return the id."""
+     with connect() as db:
+         cursor = db.execute(

@@ -1,0 +1,18 @@
+diff --git a/src/app.py b/src/app.py
+--- a/src/app.py
++++ b/src/app.py
+@@ -42,11 +42,11 @@ def login(body: Login) -> dict[str, str]:
+ 
+ 
+ @app.get("/users/{user_id}")
+-def read(user_id: int, x_session: str = Header("")) -> dict[str, object]:
+-    """Return one user."""
++def read(user_id: int, x_session: str = Header("")) -> dict[str, object] | None:
++    """Return one user, or null."""
+     user = db.get_user(user_id)
+     if user is None:
+-        raise HTTPException(404, "User not found")
++        return None
+     return _view(user, db.is_admin_session(x_session))
+ 
+ 

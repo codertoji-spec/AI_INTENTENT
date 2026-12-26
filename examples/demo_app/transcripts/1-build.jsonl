@@ -1,0 +1,7 @@
+{"type":"user","sessionId":"demo-1-build","message":{"role":"user","content":"Build a small users API with FastAPI. Never return the user's email in any response, it's private."}}
+{"type":"assistant","sessionId":"demo-1-build","message":{"role":"assistant","content":[{"type":"text","text":"Sure. Should I use Postgres or SQLite?"}]}}
+{"type":"user","sessionId":"demo-1-build","message":{"role":"user","content":"Use SQLite, not Postgres. Maybe we add Redis some day, not now. Show me the models first."}}
+{"type":"assistant","sessionId":"demo-1-build","message":{"role":"assistant","content":[{"type":"text","text":"Here they are. I'll make the user search case-insensitive, so 'ali' finds 'Ali'. Okay?"}]}}
+{"type":"user","sessionId":"demo-1-build","message":{"role":"user","content":"Yes, do that. Passwords must always be hashed, never stored as plain text. A user that doesn't exist must return a 404."}}
+{"type":"assistant","sessionId":"demo-1-build","message":{"role":"assistant","content":[{"type":"text","text":"Done. I left a print() in the search while debugging."}]}}
+{"type":"user","sessionId":"demo-1-build","message":{"role":"user","content":"Remove it. No print() calls anywhere in src, use logging instead."}}

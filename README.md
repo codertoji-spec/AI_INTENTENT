@@ -3,9 +3,17 @@
 Capture what you meant while working with AI, turn it into checks the AI cannot
 edit, and attach a receipt to every change so you review only exceptions.
 
-**Status: milestone 6 of 7.** The whole loop works, but the AI steps (`extract` and
-`compile`) have only been tested with recorded replies. The demo and benchmark are not
-built yet.
+**Status: all 7 milestones are built.** The AI steps (`extract` and `compile`) have only
+been tested with recorded replies, so their accuracy is not measured yet.
+
+## Demo and benchmark
+
+`uv run scripts/demo.sh` runs the whole loop on a [small users API](examples/demo_app/README.md)
+in about a minute. It needs Semgrep, but no login.
+
+In a [small benchmark](bench/RESULTS.md) of ten hand-written patches, intentc caught 3 of 4
+violations, blocked 2 of 2 attempts to tamper, and raised 1 false alarm on 4 correct
+patches. The app, checks and patches have the same author, so expect worse in real use.
 
 ## Install
 

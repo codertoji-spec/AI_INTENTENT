@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Stands in for `claude -p` in the demo: replays recorded replies, calls no AI."""
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+system = sys.argv[sys.argv.index("--system-prompt") + 1]
+prompt = sys.stdin.read()
+
+if "extract durable developer intent" in system:
+    session = "demo-2-change" if "Support needs" in prompt else "demo-1-build"
+    reply = json.loads((HERE / "extraction.json").read_text())[session]
+elif "Compare a NEW software intent" in system:
+    reply = {"relation": "supersedes", "target_id": "INT-0001", "reason": "Admins may see emails now."}
+else:
+    check = json.loads((HERE / "checks.json").read_text())[json.loads(prompt)["requirement"]["id"]]
+    if "independent verification checks" in system:
+        content = (HERE / "checks" / check["file"]).read_text()
+        reply = {k: check[k] for k in ("check_type", "explanation")} | {"content": content}
+    else:
+        reply = {"edits": check["violation"]}
+print(json.dumps({"is_error": False, "structured_output": reply}))

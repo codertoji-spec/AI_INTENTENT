@@ -56,7 +56,7 @@ def approve(store: IntentStore, intent: IntentAtom, with_checks: bool) -> list[s
     for check in checks if with_checks else []:
         content = _show_check(store, check)
         if _confirm(check.id):
-            _approve_check(store, intent, check, content)
+            approve_check(store, intent, check, content)
             approved.append(check.id)
     return approved
 
@@ -80,7 +80,7 @@ def approve_intent(store: IntentStore, intent: IntentAtom) -> None:
     manifest.record(store.root, {p: manifest.sha256(p.read_bytes()) for p in changed})
 
 
-def _approve_check(store: IntentStore, intent: IntentAtom, check: Check, content: bytes) -> None:
+def approve_check(store: IntentStore, intent: IntentAtom, check: Check, content: bytes) -> None:
     assert check.path
     check.status = CheckStatus.APPROVED
     # The hash of what was shown, in case the file changes while the human reads.
