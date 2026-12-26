@@ -5,6 +5,7 @@ from pathlib import Path
 
 from intentc.models import CHECK_ID_PATTERN, INTENT_ID_PATTERN, Check, Config, IntentAtom
 from intentc.paths import INTENT_DIR, StoreError
+from intentc.runner import CONFTEST
 from intentc.yamlio import M, atomic_write, load_model, save_model
 
 SUBDIRS = ("intents", "checks", "receipts", "sessions")
@@ -84,6 +85,21 @@ class IntentStore:
         path = _item_path(self.checks_dir, check.id, CHECK_ID_PATTERN)
         save_model(path, check)
         return path
+
+    def save_compiled(self, intent: IntentAtom, check: Check, content: str) -> None:
+        """Save a generated check with its file, replacing the intent's previous one."""
+        conftest = self.checks_dir / "conftest.py"
+        if not conftest.exists():
+            atomic_write(conftest, CONFTEST)
+        old = _item_path(self.checks_dir, check.id, CHECK_ID_PATTERN)
+        if old.exists() and (old_file := self.load_check(check.id).path) and old_file != check.path:
+            (self.root / old_file).unlink(missing_ok=True)
+        if check.path:
+            atomic_write(self.root / check.path, content)
+        self.save_check(check)
+        if check.id not in intent.checks:
+            intent.checks = [*intent.checks, check.id]
+            self.save_intent(intent)
 
     def load_check(self, check_id: str) -> Check:
         return _load(self.checks_dir, check_id, CHECK_ID_PATTERN, Check)

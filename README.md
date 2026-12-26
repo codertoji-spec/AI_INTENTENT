@@ -3,9 +3,10 @@
 Capture what you meant while working with AI, turn it into checks the AI cannot
 edit, and attach a receipt to every change so you review only exceptions.
 
-**Status: milestone 3 of 7.** Storage, session capture and intent extraction work.
-Extraction accuracy has not been measured with a real model yet. Check generation
-and enforcement are not built yet.
+**Status: milestone 4 of 7.** Storage, session capture, intent extraction and check
+generation work, but the AI steps have only been tested with recorded replies.
+Approval and enforcement are not built yet: until then, approve an intent by setting
+`status: approved` in its file.
 
 ## Install
 
@@ -28,9 +29,19 @@ pipx install .
 
 Sessions are stored in `.intent/sessions/`, which is gitignored. Common secret
 formats are redacted before anything is written, but no filter catches everything.
+| `intentc compile [ID]... [--all-approved] [--yes]` | Generate a check for approved intents, saved as proposed. |
 
 `extract` sends the redacted conversation to Claude through `claude -p`, so it needs
 the Claude Code CLI, logged in once with `/login`. It counts against your plan.
+
+`compile` sends Claude the intent, the public interface of the code in scope, and, in a
+separate call, that source code, to make a version that breaks the rule. A check is kept
+only if it fails on the broken version. **This runs AI-written code on your computer
+before you have reviewed it.** It runs in a temporary copy, without `.env` files or
+secret-looking environment variables, but it is not a sandbox.
+
+Checks need `pytest` and `hypothesis` in your project's environment, and
+[Semgrep](https://semgrep.dev) for some rules: `uv tool install semgrep`.
 
 Every command takes `--json` and exits non-zero on failure.
 

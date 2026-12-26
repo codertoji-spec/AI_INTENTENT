@@ -17,11 +17,13 @@ from intentc.capture.sessions import (
     read_events,
     session_path,
 )
+from intentc.compiler import compile_intent
+from intentc.compiler import estimate_cost as estimate_compile_cost
 from intentc.extract import conversation, estimate_cost
 from intentc.extract import extract as extract_intents
 from intentc.llm import ClaudeCli, LLMError
 from intentc.log import get_logger
-from intentc.models import IntentStatus, utc_now
+from intentc.models import CheckStatus, IntentStatus, Verdict, utc_now
 from intentc.paths import INTENT_DIR, StoreError, find_root
 from intentc.store import IntentStore
 
@@ -57,6 +59,11 @@ def _log_error(exc: Exception) -> None:
         get_logger(find_root()).error("%s", exc)
     except (StoreError, OSError):
         pass  # No project, or no writable log. The error is still printed.
+
+
+def _confirm_cost(tokens: int, limit: int, yes: bool) -> None:
+    if tokens > limit and not yes:
+        typer.confirm(f"This sends about {tokens:,} tokens. Continue?", abort=True, err=True)
 
 
 def _version(show: bool) -> None:
@@ -215,8 +222,7 @@ def extract(
 
         loaded = [(path, first_new, read_events(path)) for path, first_new in work]
         cost = sum(estimate_cost(conversation(events), first) for _, first, events in loaded)
-        if cost > config.cost_warning_tokens and not yes:
-            typer.confirm(f"This sends about {cost:,} tokens. Continue?", abort=True, err=True)
+        _confirm_cost(cost, config.cost_warning_tokens, yes)
 
         report = []
         existing = store.list_intents()
@@ -292,3 +298,59 @@ def reject(
             _print_json(intent.model_dump(mode="json"))
         else:
             typer.echo(f"Rejected {intent_id}")
+
+
+@app.command("compile")
+def compile_checks(
+    ids: Annotated[list[str] | None, typer.Argument(metavar="[ID]...")] = None,
+    all_approved: Annotated[
+        bool, typer.Option("--all-approved", help="Every approved intent without a check.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Skip the cost question.")] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Generate a check for approved intents and save it as proposed."""
+    with _report_errors(as_json):
+        if bool(ids) == all_approved:
+            raise StoreError("Give intent ids or --all-approved")
+        root = find_root()
+        store = IntentStore(root)
+        config = store.load_config()
+        if ids:
+            intents = [store.load_intent(i) for i in dict.fromkeys(ids)]
+        else:
+            intents = [
+                i
+                for i in store.list_intents()
+                if i.status == IntentStatus.APPROVED and not i.checks
+            ]
+        for intent in intents:
+            if intent.status != IntentStatus.APPROVED:
+                raise StoreError(f"{intent.id} is {intent.status}; approve it first")
+            # Otherwise an agent could swap an approved check for a new one.
+            if any(store.load_check(c).status == CheckStatus.APPROVED for c in intent.checks):
+                raise StoreError(f"{intent.id} already has an approved check")
+        cost = sum(estimate_compile_cost(root, i) for i in intents)
+        _confirm_cost(cost, config.cost_warning_tokens, yes)
+
+        checks = []
+        for intent in intents:
+            check_id = intent.checks[0] if intent.checks else store.next_check_id()
+            check, content = compile_intent(ClaudeCli(config.model), root, intent, check_id)
+            store.save_compiled(intent, check, content)
+            get_logger(root).info("compile %s %s %s", intent.id, check.id, check.status)
+            checks.append(check)
+            if not as_json:
+                if check.status == CheckStatus.UNVERIFIABLE:
+                    typer.echo(f"{intent.id}  unverifiable: {check.unverifiable_reason}")
+                else:
+                    typer.echo(f"{intent.id}  {check.id}  {check.type}  {check.path}")
+                    typer.echo(f"      {check.explanation}")
+                if check.first_result == Verdict.FAILED:
+                    typer.echo(
+                        "      Fails on your current code: a real violation or a wrong check."
+                    )
+        if as_json:
+            _print_json([c.model_dump(mode="json") for c in checks])
+        elif not checks:
+            typer.echo("No approved intents without a check.")

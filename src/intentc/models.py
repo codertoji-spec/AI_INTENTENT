@@ -139,11 +139,14 @@ class Check(Model):
 
     id: CheckId
     intent_id: IntentId
-    type: CheckType
+    type: CheckType | None  # null if unverifiable
     path: str | None = None
     status: CheckStatus = CheckStatus.PROPOSED
     hash: str | None = None
     unverifiable_reason: str | None = None
+    explanation: str = ""
+    # Result on the code as it was when the check was made.
+    first_result: Verdict | None = None
 
 
 class ReceiptEntry(Model):
