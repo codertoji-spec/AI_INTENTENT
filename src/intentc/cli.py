@@ -25,9 +25,11 @@ from intentc.extract import extract as extract_intents
 from intentc.githook import install_git_hook, uninstall_git_hook
 from intentc.llm import ClaudeCli, LLMError
 from intentc.log import get_logger
-from intentc.models import CheckStatus, IntentStatus, Verdict, utc_now
+from intentc.models import CheckStatus, IntentStatus, Receipt, Verdict, utc_now
 from intentc.paths import INTENT_DIR, StoreError, find_root
 from intentc.store import IntentStore
+from intentc.verify import commit_label, exceptions, last_receipt, mark_stale, to_markdown
+from intentc.verify import verify as run_verify
 
 app = typer.Typer(
     help="The Intent Compiler: turn what you told the AI into checks it cannot edit.",
@@ -43,8 +45,8 @@ def _print_json(data: Any) -> None:
 
 
 @contextmanager
-def _report_errors(as_json: bool) -> Iterator[None]:
-    """Turn expected failures into a short message, a log line and exit code 1."""
+def _report_errors(as_json: bool, code: int = 1) -> Iterator[None]:
+    """Turn expected failures into a short message, a log line and an exit code."""
     try:
         yield
     except (StoreError, LLMError, OSError) as exc:
@@ -53,7 +55,7 @@ def _report_errors(as_json: bool) -> Iterator[None]:
             _print_json({"error": str(exc)})
         else:
             typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(1) from exc
+        raise typer.Exit(code) from exc
 
 
 def _log_error(exc: Exception) -> None:
@@ -411,26 +413,84 @@ def _report_approved(store: IntentStore, ids: list[str], as_json: bool) -> None:
 
 @app.command()
 def verify(
+    ci: Annotated[
+        bool, typer.Option("--ci", help="Also apply the ci settings from config.yaml.")
+    ] = False,
     integrity_only: Annotated[
         bool, typer.Option("--integrity-only", help="Only compare files with the manifest.")
     ] = False,
     as_json: JsonFlag = False,
 ) -> None:
-    """Check that approved intents and checks are unchanged."""
-    with _report_errors(as_json):
-        if not integrity_only:
-            raise StoreError("Running the checks is not built yet. Use --integrity-only.")
+    """Run the approved checks and write a receipt. Never calls an LLM."""
+    # 1 means that something needs a human, 2 that intentc itself could not do its work.
+    with _report_errors(as_json, code=2):
         store = IntentStore(find_root())
         problems = manifest.find_problems(store)
         get_logger(store.root).info("integrity problems=%s", problems)
-        if as_json:
-            _print_json({"ok": not problems, "problems": problems})
-        elif problems:
-            typer.echo("intentc: approved intents or checks were tampered with:", err=True)
-            for name, problem in problems.items():
-                typer.echo(f"  {name}: {problem}", err=True)
-            typer.echo("Restore them from git, or review them with `intentc approve`.", err=True)
-        else:
-            typer.echo("Approved intents and checks are unchanged.")
         if problems:
+            if as_json:
+                _print_json({"ok": False, "problems": problems})
+            else:
+                typer.echo("intentc: approved intents or checks were changed:", err=True)
+                for name, problem in problems.items():
+                    typer.echo(f"  {name}: {problem}", err=True)
+                typer.echo(
+                    "Restore them from git, or review them with `intentc approve`.", err=True
+                )
             raise typer.Exit(1)
+        if integrity_only:
+            if as_json:
+                _print_json({"ok": True, "problems": {}})
+            else:
+                typer.echo("Approved intents and checks are unchanged.")
+            return
+
+        config = store.load_config()
+        receipt = run_verify(store)
+        get_logger(store.root).info("verify %s", receipt.summary)
+        bad = {Verdict.FAILED}
+        if ci and config.ci.fail_on_unverified:
+            bad.add(Verdict.UNVERIFIED)
+        ok = not any(e.verdict in bad for e in receipt.entries)
+        if as_json:
+            _print_json({"ok": ok, "problems": {}, "receipt": receipt.model_dump(mode="json")})
+        else:
+            _print_receipt(receipt)
+        if not ok:
+            raise typer.Exit(1)
+
+
+@app.command("receipt")
+def show_receipt(
+    last: Annotated[
+        bool, typer.Option("--last", help="The most recent receipt (the default).")
+    ] = False,
+    pr: Annotated[bool, typer.Option("--pr", help="Print Markdown for a pull request.")] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Show the most recent receipt, and what became stale since."""
+    with _report_errors(as_json):
+        store = IntentStore(find_root())
+        receipt = last_receipt(store)
+        if receipt is None:
+            raise StoreError("No receipt yet. Run `intentc verify` first.")
+        receipt = mark_stale(store, receipt)
+        if as_json:
+            _print_json(receipt.model_dump(mode="json"))
+        elif pr:
+            typer.echo(to_markdown(receipt), nl=False)
+        else:
+            _print_receipt(receipt)
+
+
+def _print_receipt(receipt: Receipt) -> None:
+    lines = [f"{receipt.summary}  ({commit_label(receipt)})"]
+    for e in exceptions(receipt):
+        lines.append(f"  {e.verdict:<10}  {e.intent_id}  {e.statement}")
+        if e.detail:
+            lines.append(f"              {e.detail}")
+    for c in receipt.intent_changes:
+        lines.append(
+            f"  changed     {c.old_id} -> {c.new_id}  {c.old_statement} -> {c.new_statement}"
+        )
+    typer.echo(approval.visible("\n".join(lines)))

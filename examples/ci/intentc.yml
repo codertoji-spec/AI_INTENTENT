@@ -1,0 +1,47 @@
+# Copy to .github/workflows/intentc.yml. It needs .intent/ to be committed.
+name: intentc
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write # for the comment
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Change this line if your project installs its dependencies differently.
+      - run: pip install . pytest hypothesis
+      - run: |
+          pipx install semgrep
+          pipx install git+https://github.com/codertoji-spec/AI_INTENTENT@m6
+      - name: Verify
+        run: |
+          code=0
+          intentc verify --ci > result.txt 2>&1 || code=$?
+          cat result.txt
+          # Without a new receipt, an old one would be misleading.
+          if [ "$code" -le 1 ] && intentc verify --integrity-only > /dev/null 2>&1; then
+            intentc receipt --pr > receipt.md
+          else
+            { echo '### intentc could not verify'; echo '```'; cat result.txt; echo '```'; } > receipt.md
+          fi
+          cat receipt.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: intentc-receipt
+          path: receipt.md
+      - name: Comment
+        # Pull requests from forks are not allowed to comment.
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh pr comment ${{ github.event.pull_request.number }}
+          --body-file receipt.md --edit-last --create-if-none

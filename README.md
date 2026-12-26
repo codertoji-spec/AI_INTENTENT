@@ -3,9 +3,9 @@
 Capture what you meant while working with AI, turn it into checks the AI cannot
 edit, and attach a receipt to every change so you review only exceptions.
 
-**Status: milestone 5 of 7.** Everything up to approval and enforcement works, but the
-AI steps have only been tested with recorded replies. Running the checks and writing
-receipts is not built yet.
+**Status: milestone 6 of 7.** The whole loop works, but the AI steps (`extract` and
+`compile`) have only been tested with recorded replies. The demo and benchmark are not
+built yet.
 
 ## Install
 
@@ -31,7 +31,8 @@ formats are redacted before anything is written, but no filter catches everythin
 | `intentc compile [ID]... [--all-approved] [--yes]` | Generate a check for approved intents, saved as proposed. |
 | `intentc approve INT-0001 [--checks]` | Review and approve an intent, or with `--checks` its check too. Humans only. |
 | `intentc edit INT-0001` | Change an intent in `$EDITOR`. An approved one is replaced by a new intent. Humans only. |
-| `intentc verify --integrity-only` | Check that approved files are unchanged. |
+| `intentc verify [--ci] [--integrity-only]` | Check that approved files are unchanged, run the approved checks in a temporary copy, and write a receipt to `.intent/receipts/`. |
+| `intentc receipt [--pr]` | Show the last receipt and what became stale since. `--pr` prints Markdown. |
 
 `extract` sends the redacted conversation to Claude through `claude -p`, so it needs
 the Claude Code CLI, logged in once with `/login`. It counts against your plan.
@@ -51,6 +52,17 @@ It reads commands as text, so a script that builds the path while running can ge
 it. `manifest.lock` holds a fingerprint of every approved file, and `verify` reports any
 that changed. A script could rewrite the manifest too, so commit `.intent/` to git and
 look at changes to it in review: that history is the final safeguard.
+
+## Results
+
+- **verified**: every approved check for the intent passed.
+- **failed**: a check found a violation, or could not run.
+- **unverified**: there is no approved check, or it was skipped.
+- **stale**: the code in scope changed after the receipt was written.
+
+`verify` exits with 0 if nothing failed, 1 if a check failed or an approved file was
+changed, and 2 if intentc itself could not do its work. It never calls an LLM.
+`examples/ci/intentc.yml` is a GitHub Action that runs it on pull requests.
 
 ## Requirements for checks
 

@@ -32,7 +32,7 @@ SOURCE = Source(
 ENTRY = ReceiptEntry(
     intent_id="INT-0001", statement="x", verdict=Verdict.FAILED, check_ids=["CHK-0001"]
 )
-CHANGE = IntentChange(old_id="INT-0001", new_id="INT-0002", description="a -> b")
+CHANGE = IntentChange(old_id="INT-0001", new_id="INT-0002", old_statement="a", new_statement="b")
 
 
 def make_intent(**changes: object) -> IntentAtom:

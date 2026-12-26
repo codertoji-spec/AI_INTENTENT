@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from intentc.interface import SKIP_DIRS
 from intentc.paths import StoreError
@@ -23,6 +23,12 @@ CONFTEST = '''\
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "intent(id): the intent that a check verifies")
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        for marker in item.iter_markers("intent"):
+            item.user_properties.append(("intent", marker.args[0]))
 '''
 
 
@@ -62,14 +68,18 @@ def project_python(root: Path) -> str:
     return python
 
 
-def run_pytest(python: str, copy: Path, test: Path, collect_only: bool = False) -> Run:
-    """Run one test file that is inside the copy."""
+def pytest_command(python: str, copy: Path, tests: list[Path]) -> list[str]:
     command = [python, "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
     # The project's own pytest options (coverage, parallel runs) do not apply to checks.
-    command += ["-c", os.devnull, "--rootdir", str(copy), str(test)]
+    return [*command, "-c", os.devnull, "--rootdir", str(copy), *map(str, tests)]
+
+
+def run_pytest(python: str, copy: Path, test: Path, collect_only: bool = False) -> Run:
+    """Run one test file that is inside the copy."""
+    command = pytest_command(python, copy, [test])
     if collect_only:
         command.append("--collect-only")
-    done = _run(command, copy)
+    done = run_in_copy(command, copy)
     if done is None:
         return Run(Outcome.ERROR, f"took longer than {TIMEOUT_SECONDS} seconds")
     # Only pytest's error lines: the rest can quote the implementation.
@@ -80,21 +90,30 @@ def run_pytest(python: str, copy: Path, test: Path, collect_only: bool = False) 
 
 
 def validate_semgrep(rule: Path, copy: Path) -> Run:
-    done = _run([*_semgrep(), "--validate", "--config", str(rule)], copy)
+    done = run_in_copy([*_semgrep(), "--validate", "--config", str(rule)], copy)
     if done is not None and done.returncode == 0:
         return Run(Outcome.PASSED)
     return Run(Outcome.ERROR, done.stderr.strip()[-500:] if done else "timed out")
 
 
+def scan_semgrep(copy: Path, rules: list[Path]) -> dict[str, Any] | str:
+    """Return Semgrep's JSON report, or why there is none."""
+    configs = [arg for rule in rules for arg in ("--config", str(rule))]
+    done = run_in_copy([*_semgrep(), "--json", "--exclude", ".intent", *configs, "."], copy)
+    if done is None:
+        return "timed out"
+    if done.returncode != 0:
+        return done.stderr.strip()[-500:]
+    report: dict[str, Any] = json.loads(done.stdout)
+    return report
+
+
 def run_semgrep(copy: Path, rule: Path) -> Run:
-    command = [*_semgrep(), "--json", "--exclude", ".intent", "--config", str(rule), "."]
-    done = _run(command, copy)
-    if done is None or done.returncode != 0:
-        return Run(Outcome.ERROR, done.stderr.strip()[-500:] if done else "timed out")
-    found = [f"{r['path']}:{r['start']['line']}" for r in json.loads(done.stdout)["results"]]
-    if found:
-        return Run(Outcome.FAILED, ", ".join(found)[:500])
-    return Run(Outcome.PASSED)
+    report = scan_semgrep(copy, [rule])
+    if isinstance(report, str):
+        return Run(Outcome.ERROR, report)
+    found = [f"{r['path']}:{r['start']['line']}" for r in report["results"]]
+    return Run(Outcome.FAILED, ", ".join(found)[:500]) if found else Run(Outcome.PASSED)
 
 
 def _semgrep() -> list[str]:
@@ -104,7 +123,9 @@ def _semgrep() -> list[str]:
     return [executable, "scan", "--metrics=off", "--disable-version-check"]
 
 
-def _run(command: list[str], copy: Path) -> subprocess.CompletedProcess[str] | None:
+def run_in_copy(
+    command: list[str], copy: Path, timeout: int = TIMEOUT_SECONDS
+) -> subprocess.CompletedProcess[str] | None:
     """Run in the copy. None means it timed out."""
     env = {k: v for k, v in os.environ.items() if not SECRET_NAME.search(k)}
     # First on the path, so that an editable install cannot load the real project instead.
@@ -119,7 +140,7 @@ def _run(command: list[str], copy: Path) -> subprocess.CompletedProcess[str] | N
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            timeout=TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired:
         return None

@@ -33,6 +33,7 @@ def test_init_creates_tree_and_config(store: IntentStore) -> None:
         "extraction": {"min_confidence": 0.6},
         "cost_warning_tokens": 200000,
         "protected_paths": [".intent/checks", ".intent/intents", ".intent/manifest.lock"],
+        "ci": {"fail_on_unverified": False},
     }
 
 

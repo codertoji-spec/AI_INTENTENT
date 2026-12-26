@@ -31,6 +31,10 @@ protected_paths:
   - ".intent/checks"
   - ".intent/intents"
   - ".intent/manifest.lock"
+
+ci:
+  # Whether `intentc verify --ci` also fails for intents without an approved check.
+  fail_on_unverified: false
 """
 
 DEFAULT_GITIGNORE = "sessions/\nintentc.log\n"
@@ -99,7 +103,7 @@ class IntentStore:
     def save_compiled(self, check: Check, content: str) -> None:
         """Save a generated check with its file, replacing its previous version."""
         conftest = self.checks_dir / "conftest.py"
-        if not conftest.exists():
+        if not conftest.exists() or conftest.read_text("utf-8") != CONFTEST:
             atomic_write(conftest, CONFTEST)
         if (
             self.check_path(check.id).exists()

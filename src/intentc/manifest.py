@@ -45,7 +45,10 @@ def record(root: Path, hashes: dict[Path, str]) -> None:
 def find_problems(store: IntentStore) -> dict[str, str]:
     """Compare the files with the manifest. Maps each bad file to what is wrong."""
     root = store.root
-    entries = load(root)
+    try:
+        entries = load(root)
+    except StoreError:
+        return {f"{INTENT_DIR}/{MANIFEST}": "damaged"}
     problems = {}
     for name, entry in entries.items():
         path = root / name

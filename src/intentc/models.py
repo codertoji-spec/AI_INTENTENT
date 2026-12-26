@@ -157,6 +157,7 @@ class ReceiptEntry(Model):
     verdict: Verdict
     check_ids: list[CheckId] = Field(default_factory=list)
     detail: str = ""
+    scope_hash: str = ""  # of the code in scope when the check ran
 
 
 class IntentChange(Model):
@@ -164,7 +165,8 @@ class IntentChange(Model):
 
     old_id: IntentId
     new_id: IntentId
-    description: str = ""
+    old_statement: str
+    new_statement: str
 
 
 class Receipt(Model):
@@ -172,6 +174,7 @@ class Receipt(Model):
 
     created_at: AwareDatetime = Field(default_factory=utc_now)
     git_sha: str | None = None
+    uncommitted_changes: bool = False
     entries: list[ReceiptEntry] = Field(default_factory=list)
     intent_changes: list[IntentChange] = Field(default_factory=list)
     summary: str = ""
@@ -179,6 +182,10 @@ class Receipt(Model):
 
 class ExtractionConfig(Model):
     min_confidence: float = Field(default=0.6, ge=0, le=1)
+
+
+class CiConfig(Model):
+    fail_on_unverified: bool = False
 
 
 class Config(Model):
@@ -189,3 +196,4 @@ class Config(Model):
     extraction: ExtractionConfig = Field(default_factory=ExtractionConfig)
     cost_warning_tokens: int = Field(default=200_000, ge=0)
     protected_paths: list[str] = Field(default_factory=list)
+    ci: CiConfig = Field(default_factory=CiConfig)
