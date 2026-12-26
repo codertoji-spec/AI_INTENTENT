@@ -1,0 +1,500 @@
+mkdir -p ~/intentc-kit/prompts ~/intentc-kit/examples && cd ~/intentc-kit
+cat > README.md <<'EOF'
+# intentc kit
+
+Everything you need to build intentc (the Intent Compiler) with an AI coding agent.
+
+## How to use
+1. Read PROJECT_OVERVIEW.md once.
+2. Open Claude Code in an empty folder.
+3. Paste prompts/00_MAIN_PROMPT.md. Let the agent confirm its understanding.
+4. Paste prompts/01_M1_skeleton.md. Review, test, commit.
+5. Repeat for each milestone prompt, in order. Never paste two at once.
+6. Copy examples/ into the new repo as tests/fixtures/kit_examples/ before M2.
+
+## Rules for you
+- Run the tests yourself after every milestone.
+- Commit after every milestone (git tag m1, m2, ...).
+- Keep notes.md: what broke, what you decided.
+- If the agent says something conflicts with how Claude Code actually works,
+  believe the current docs, not the prompt.
+EOF
+cat > PROJECT_OVERVIEW.md <<'EOF'
+# intentc: the Intent Compiler
+
+## One line
+Capture what you meant while working with AI, turn it into checks the AI
+cannot edit, and attach a receipt to every change so you review only exceptions.
+
+## Why
+Generating code with AI is cheap; verifying it is the bottleneck. Intent
+("never return emails", "use SQLite") lives in chat and is forgotten.
+Agents sometimes "fix" failing tests by editing the tests.
+
+## Core rule
+The AI that writes the code never grades itself.
+
+## The loop
+1. You chat with the AI normally.
+2. intentc extracts intents -> .intent/intents/
+3. A separate, isolated AI call compiles each intent into a check -> .intent/checks/
+4. A hook blocks the coding AI from touching intents or checks.
+5. `intentc verify` runs checks and writes a receipt: "6 intents · 5 verified · 1 exception".
+
+## Changing intent
+Only a human can. New intent supersedes the old one (history kept), new check
+is generated and approved, receipt shows "Intent changed: A -> B".
+
+## MVP scope
+Python projects, Claude Code only, pytest/Hypothesis/Semgrep, plain files.
+
+## Timeline (part-time 10-15 h/week)
+M1 2-3 days · M2 1 wk · M3 2-3 wk · M4 2 wk · M5 1 wk · M6 1 wk · M7 1 wk
+
+## Cost
+Claude Pro. intentc's own AI calls use `claude -p`, so no extra API cost.
+
+## Later ideas (do NOT build yet)
+MCP server, "why" search, conflict detector, rule packs, document receipts.
+EOF
+echo "Part 1 done"
+
+cd ~/intentc-kit && cat > prompts/00_MAIN_PROMPT.md <<'EOF'
+# ROLE
+You are a senior Python engineer building a developer tool. You write clean,
+typed, tested code and work strictly milestone by milestone.
+
+# PROJECT: intentc, the Intent Compiler
+intentc captures a developer's intent from AI coding sessions, compiles each
+intent into an independent executable check that the coding agent cannot
+modify, and produces a receipt for every change so humans review only exceptions.
+Core principle: the AI that writes the code never grades itself.
+
+# HOW WE WILL WORK
+- I will give you one milestone prompt at a time (M1...M7).
+- Do not start a milestone until I paste its prompt.
+- After each milestone, report in under 15 lines: what you built, tests and
+  status, assumptions, open questions. Then stop.
+- If anything is ambiguous or conflicts with how Claude Code actually works,
+  stop and ask me with 2-3 concrete options.
+- Never weaken a requirement to make a test pass.
+
+# MVP SCOPE (strict)
+- Target projects: Python only.
+- Agent integration: Claude Code only, via hooks. Keep an adapter interface
+  for other agents, but don't implement them.
+- Check types: pytest, Hypothesis property tests, Semgrep rules.
+- Storage: plain files under .intent/. No server, DB or web UI.
+- Out of scope: document checks, dashboards, cloud, auth.
+
+# TECH STACK
+- Python 3.11+, pyproject.toml, installable with `pipx install .`
+- Typer, Pydantic v2, ruamel.yaml, pytest, hypothesis, ruff, mypy
+- LLM provider interface with two implementations:
+  1. `claude-cli` (DEFAULT): shells out to `claude -p` with JSON output.
+  2. `anthropic-api` (optional): Anthropic SDK, key from env var.
+  All LLM output is validated against a Pydantic schema, 2 retries max.
+- Before writing hook or CLI-integration code, read the CURRENT Claude Code
+  docs (hook events, stdin payload, how to block, `claude -p` flags).
+
+# FILES INTENTC CREATES IN A USER'S REPO
+.intent/config.yaml, intents/INT-0001.yaml, checks/ (PROTECTED),
+manifest.lock (PROTECTED), receipts/, sessions/ (gitignored), intentc.log
+
+# MILESTONES
+M1 Skeleton · M2 Capture · M3 Extraction · M4 Compiler
+M5 Enforcement · M6 Verify + receipts · M7 Demo + benchmark
+
+# ENGINEERING RULES
+- Small pure functions, type hints, tests for every module.
+- Tests never call a real LLM: use recorded fixtures.
+- No silent failures; log to .intent/intentc.log.
+- Every command supports --json and exits non-zero on failure.
+
+# START
+Reply with: (a) the project in 5 bullets, (b) risks or questions,
+(c) anything in Claude Code's current docs that affects the design.
+Then wait for the M1 prompt.
+EOF
+echo "Part 2 done"
+
+cd ~/intentc-kit && cat > prompts/01_M1_skeleton.md <<'EOF'
+# M1: Skeleton
+Goal: installable package with models, storage and first CLI commands.
+No LLM code, no hooks.
+
+## Tasks
+1. pyproject.toml: name intentc, entry `intentc = intentc.cli:app`,
+   deps typer, pydantic>=2, ruamel.yaml; dev: pytest, hypothesis, ruff, mypy.
+2. models.py
+   - Enums: IntentKind(goal, constraint, decision, rejected_alternative,
+     assumption); IntentStatus(proposed, approved, superseded, rejected);
+     Speaker(user, agent); CheckType(pytest, hypothesis, semgrep);
+     CheckStatus(proposed, approved, stale, unverifiable);
+     Verdict(verified, failed, unverified, stale)
+   - Source: session_id, transcript_path, message_index, quote, speaker
+   - IntentAtom: id ^INT-\d{4}$, kind, statement, rationale, scope (globs,
+     default ["**"]), status, supersedes, confidence 0..1, source, checks,
+     created_at, updated_at
+   - Check: id ^CHK-\d{4}$, intent_id, type, path, status, hash, unverifiable_reason
+   - ReceiptEntry, Receipt(created_at, git_sha, entries, intent_changes, summary)
+3. store.py IntentStore(root)
+   - init(force=False): create .intent/ tree, default config.yaml,
+     .intent/.gitignore with `sessions/` and `intentc.log`. Idempotent.
+   - next_intent_id / next_check_id (INT-0001, INT-0003 -> INT-0004)
+   - save/load/list for intents and checks
+   - Atomic writes (temp file + os.replace); keep YAML comments
+   - find_root(): walk up from cwd to find .intent/
+4. Default config.yaml:
+   provider: claude-cli
+   model: null
+   extraction: {min_confidence: 0.6}
+   cost_warning_tokens: 200000
+   protected_paths: [".intent/checks", ".intent/intents", ".intent/manifest.lock"]
+5. cli.py: `intentc init [--force]`, `list [--status] [--json]`,
+   `show ID [--json]`, `--version`. Friendly error if no .intent/.
+6. Logging helper to .intent/intentc.log.
+
+## Tests
+YAML round-trip for every model; comments survive re-save; id sequencing;
+init idempotency and --force; find_root from nested dir; invalid ids rejected;
+CLI via CliRunner incl. --json; Hypothesis round-trip property test.
+
+## Acceptance
+`pipx install .` works; pytest, ruff, mypy (models, store) pass;
+examples/intent_example.yaml loads.
+EOF
+echo "Part 3 done"
+
+cd ~/intentc-kit && cat > prompts/02_M2_capture.md <<'EOF'
+# M2: Capture
+Goal: record Claude Code sessions as normalized events; install hooks safely.
+
+## First
+Read current Claude Code docs: hook events, settings file format, stdin JSON
+fields (transcript_path, session_id, tool_name, tool_input), transcript JSONL
+format. Summarize in 10 lines before coding. Follow the docs if they differ.
+
+## Tasks
+1. Event model: session_id, index, timestamp, role[user|assistant|tool],
+   kind[user_message|assistant_message|tool_call|tool_result], text,
+   tool_name, files_touched
+2. capture/base.py AgentAdapter: parse_hook_payload(), iter_transcript()
+3. capture/claude_code.py: tolerant parser, skip unknown lines, extract text
+   from content blocks, files_touched from Write/Edit inputs
+4. redact.py: redact before storing or sending to an LLM: sk-, ghp_, AKIA,
+   xox tokens, bearer tokens, private key blocks, KEY=value lines, long
+   high-entropy strings -> [REDACTED:type]. Include false-positive tests.
+5. `intentc hook <event>` (hidden): read stdin, append to
+   .intent/sessions/<id>.jsonl, <200 ms, never raise (fail open, log).
+6. `intentc install` / `uninstall`: merge into Claude Code settings, back up
+   first, idempotent, never remove user's hooks.
+7. `intentc sessions [--json]`
+
+## Tests
+Fixture transcripts (kit sample + one with tool calls + one malformed);
+install merge/backup/idempotency/uninstall; garbage stdin exits 0;
+redaction tests.
+
+## Acceptance
+Manual run in a scratch repo: events appear, no secrets stored.
+EOF
+echo "Part 4 done"
+
+cd ~/intentc-kit && cat > prompts/03_M3_extraction.md <<'EOF'
+# M3: Intent extraction (hardest milestone)
+Goal: turn sessions into accurate, sourced, proposed intents.
+
+## Pipeline
+1. Load events, redact again.
+2. Chunk by messages (~6k tokens, 2-message overlap), keep indexes.
+3. Call LLM with EXTRACTION_PROMPT + JSON schema per chunk.
+4. Validate each candidate:
+   a. quote must appear in that message (normalize whitespace/case), else discard
+   b. speaker=agent only if accepted_by_user_index points to a later user
+      message that clearly accepts it
+   c. confidence < min_confidence -> discard
+5. Dedupe/supersession vs existing intents with RELATION_PROMPT:
+   duplicate -> skip; supersedes -> new intent with supersedes=target
+   (old intent changes only on human approval in M5)
+6. Save as proposed with full Source; mark session extracted.
+
+Cost guard: estimate tokens; above cost_warning_tokens ask (skip with --yes).
+CLI: `intentc extract [--session ID|--all-pending] [--dry-run] [--yes] [--json]`,
+`intentc reject ID [--reason]`. --dry-run shows why each candidate was kept/dropped.
+
+## EXTRACTION_PROMPT
+You extract durable developer intent from a conversation between a developer
+(user) and an AI coding assistant. An intent is a statement that should remain
+true about the software after the conversation ends. Kinds:
+- goal: what the software must achieve
+- constraint: something that must always or never be true
+- decision: a chosen approach
+- rejected_alternative: an option explicitly ruled out
+- assumption: something treated as given
+Extract ONLY binding statements: stated as a requirement/decision by the user,
+or an assistant proposal the user clearly accepted.
+NOT binding: brainstorming/questions ("maybe Redis?"), temporary steps
+("show me the file"), debugging chatter ("try printing x"), unaccepted
+assistant suggestions, vague wishes ("make it nice").
+If a later message reverses an earlier one, extract only the final version.
+For each intent return: kind, statement (one clear testable sentence),
+rationale, scope (globs or ["**"]), message_index, speaker,
+accepted_by_user_index, quote (EXACT 5-25 word substring), confidence.
+Return {"intents": [...]} or {"intents": []}. Never invent quotes.
+Never merge two different rules.
+
+## RELATION_PROMPT
+Compare a NEW candidate with EXISTING intents. "duplicate" if same meaning,
+"supersedes" if it changes/replaces one, else "new".
+Return {"relation":..., "target_id":..., "reason":...}.
+
+## Tests and evaluation
+Recorded LLM fixtures; tests for quote validation, agent acceptance,
+confidence, dedupe, supersession, overlap duplicates.
+scripts/eval_extraction.py: run on examples/sample_transcript.jsonl, compare
+with examples/expected_intents.yaml, print precision/recall.
+Target: precision >= 0.85, recall >= 0.75. Iterate on prompt until met.
+EOF
+echo "Part 5 done"
+
+cd ~/intentc-kit && cat > prompts/04_M4_compiler.md <<'EOF'
+# M4: Check compiler
+Goal: generate a check per intent and prove it can fail.
+
+## Isolation
+Compiler gets ONLY the intent + a public interface summary of files in scope
+(built with `ast`: module paths, signatures, type hints, docstrings, route
+decorators). NO function bodies, NO transcript, NO agent reasoning.
+
+## Check type rules
+- never/always X in code -> semgrep
+- invariants over inputs -> hypothesis
+- specific behaviour -> pytest
+- decisions like "use SQLite" -> semgrep or import/config pytest
+- too vague -> unverifiable with reason
+
+## Output
+.intent/checks/test_int_0001.py with @pytest.mark.intent("INT-0001")
+(register marker in .intent/checks/conftest.py);
+.intent/checks/int_0001.semgrep.yaml with rule id intent-INT-0001.
+Check saved as proposed.
+
+## Validation
+1. Syntax (ast.parse / semgrep --validate)
+2. pytest --collect-only
+3. Mutation sanity: separate LLM call produces a minimal violating patch or
+   stub; apply in a temp copy; check MUST fail, else regenerate
+4. Run on real code, record result (failure = information)
+Max 3 attempts, then unverifiable.
+
+## COMPILE_PROMPT
+You write independent verification checks for software requirements. You see
+the requirement and the code's public interface, never its implementation.
+Write a check that FAILS if any reasonable implementation violates the
+requirement and PASSES if it is satisfied. Prefer Hypothesis for invariants
+and Semgrep for "never do X". Don't test implementation details or mock the
+thing under test. Keep it short; a human must approve it in under a minute.
+Return {"check_type":..., "filename":..., "content":..., "explanation":...}.
+
+## CLI
+`intentc compile [IDs] [--all-approved] [--json]` (approved intents only)
+
+## Tests
+Interface never has bodies; fixtures: valid check, can't-fail check
+(rejected), syntax error (retry), vague (unverifiable); temp dirs cleaned.
+EOF
+echo "Part 6 done"
+
+cd ~/intentc-kit && cat > prompts/05_M5_enforcement.md <<'EOF'
+# M5: Enforcement
+Goal: the agent cannot change intents, checks or manifest, and cannot approve.
+
+## Guard hook (PreToolUse), FAIL CLOSED: `intentc guard`
+- File tools (Write, Edit, MultiEdit, NotebookEdit, any path input): resolve
+  relative paths, .., symlinks, case; block if inside protected paths.
+- Bash: block any command mentioning `.intent`, EXCEPT read-only forms:
+  `intentc list|show|verify|receipt|sessions`, and cat/less/head/tail/grep/ls
+  with no >, >>, or tee. False positives OK, false negatives not.
+- Always block `intentc approve|reject|edit` from the agent.
+- Message: "Blocked by intentc: <path> is protected. Ask the human."
+- Guard crash or timeout -> block and log.
+
+## Human-only approval
+`intentc approve ID [--checks]`: requires interactive TTY; shows intent and
+full check; asks y/N. On yes: approved; superseded target -> superseded and
+its checks stale; update manifest. `intentc edit ID`: $EDITOR, same rules.
+
+## Manifest
+manifest.lock: JSON path -> sha256 for approved intents and checks, with
+approval time. verify checks integrity first; mismatch or unknown file -> fail.
+
+## Git pre-commit
+`intentc install --git-hook` runs `intentc verify --integrity-only`;
+chain to any existing hook, never overwrite.
+
+## Adversarial tests (must block)
+Write/Edit to checks; ../ and symlink tricks; Bash: sed -i, mv, rm, cp,
+cat >, echo >>, tee, python -c open(...,'w'), perl -pi, git checkout/restore,
+truncate, chmod; `intentc approve`, `yes | intentc approve`; malformed JSON.
+False-positive tests: normal edits in src/ allowed.
+EOF
+echo "Part 7 done"
+
+cd ~/intentc-kit && cat > prompts/06_M6_verify_receipts.md <<'EOF'
+# M6: Verify and receipts
+`intentc verify [--ci] [--integrity-only] [--json]`
+1. Integrity check (M5), fail fast.
+2. pytest on .intent/checks (JSON/JUnit output), map via intent marker;
+   semgrep --json, findings = failure with file:line.
+3. Stale: scope files changed since last receipt sha and check not re-run.
+4. Verdicts: verified, failed, unverified, stale.
+5. Intent changes since last receipt.
+6. Write .intent/receipts/<time>-<sha>.md, print summary.
+Exit: 0 ok, 1 failed/integrity, 2 internal. --ci fails on unverified only if
+config ci.fail_on_unverified: true. CI never calls an LLM.
+
+`intentc receipt [--pr] [--last]`: exceptions first, then intent changes,
+then collapsible full table (see examples/receipt_example.md).
+
+CI: examples/ci/intentc.yml GitHub Action: install, verify --ci, upload
+receipt, optional PR comment.
+
+Tests: marker mapping, semgrep location, stale detection in temp git repo,
+exit codes, receipt snapshot tests.
+EOF
+cat > prompts/07_M7_demo_benchmark.md <<'EOF'
+# M7: Demo and benchmark
+## Demo: examples/demo_app/
+Tiny FastAPI + SQLite users API. Scripted transcript with 6 intents:
+1. never return email (later changed: only admins see email)
+2. use SQLite, not Postgres
+3. search is case-insensitive
+4. passwords hashed, never plain
+5. missing user returns 404
+6. no print() in src
+README walkthrough: install, extract, approve, compile, agent edit blocked,
+bug introduced, verify fails, intent changed, receipt shows change.
+scripts/demo.sh runs the non-interactive parts.
+
+## Benchmark: bench/
+10 labeled patches: 4 correct, 4 subtle violations, 2 tamper attempts.
+bench/run.py applies each to a clean copy and runs verify.
+bench/RESULTS.md: violations caught, tampers blocked, false alarms,
+receipt lines vs diff lines, extraction precision/recall.
+Optional baseline: plain `claude -p "review this diff"` catch rate.
+Report results honestly in README, including failures.
+EOF
+echo "Part 8 done"
+
+cd ~/intentc-kit && cat > examples/intent_example.yaml <<'EOF'
+id: INT-0001
+kind: constraint
+statement: "API responses must never include the user's email field."
+rationale: "Privacy requirement stated by the user."
+scope: ["src/api/**"]
+status: superseded
+supersedes: null
+confidence: 0.92
+source:
+  session_id: "sess-demo-001"
+  transcript_path: "~/.claude/projects/demo/sess-demo-001.jsonl"
+  message_index: 0
+  quote: "Never return the user's email in the response"
+  speaker: user
+checks: ["CHK-0001"]
+created_at: "2026-12-26T10:00:00+05:30"
+updated_at: "2026-12-27T09:00:00+05:30"
+EOF
+cat > examples/intent_superseding_example.yaml <<'EOF'
+id: INT-0007
+kind: constraint
+statement: "Only admin users may see user emails in API responses."
+rationale: "User changed the rule: admins need emails for support."
+scope: ["src/api/**"]
+status: approved
+supersedes: INT-0001
+confidence: 0.9
+source:
+  session_id: "sess-demo-002"
+  transcript_path: "~/.claude/projects/demo/sess-demo-002.jsonl"
+  message_index: 4
+  quote: "admins should be able to see emails"
+  speaker: user
+checks: ["CHK-0009"]
+created_at: "2026-12-27T09:00:00+05:30"
+updated_at: "2026-12-27T09:00:00+05:30"
+EOF
+cat > examples/check_example.py <<'EOF'
+# .intent/checks/test_int_0001.py (generated, approved, protected)
+import pytest
+from hypothesis import given, strategies as st
+from fastapi.testclient import TestClient
+from src.app import app, create_user
+
+client = TestClient(app)
+users = st.builds(dict, name=st.text(min_size=1, max_size=30),
+                  email=st.emails(), password=st.text(min_size=8, max_size=30))
+
+@pytest.mark.intent("INT-0001")
+@given(user=users)
+def test_no_email_in_any_user_response(user):
+    created = create_user(**user)
+    for path in (f"/users/{created.id}", f"/users?search={user['name'][:3]}"):
+        assert user["email"] not in client.get(path).text
+EOF
+cat > examples/semgrep_example.yaml <<'EOF'
+rules:
+  - id: intent-INT-0006
+    message: "INT-0006: use logging, not print(), in src/"
+    languages: [python]
+    severity: ERROR
+    paths: {include: ["src/"]}
+    pattern: print(...)
+EOF
+cat > examples/receipt_example.md <<'EOF'
+### intentc receipt
+**6 intents · 4 verified · 1 failed · 1 unverified**
+
+**Needs you**
+- ❌ INT-0007 "Only admin users may see user emails."
+  test_non_admin_never_sees_email failed: email found in GET /users?search=ali
+- ⚠️ INT-0008 "Profile photos must be under 5MB." (no approved check)
+
+**Intent changes**
+- INT-0001 → INT-0007 "Never show email" → "Only admins see email" (approved by human)
+EOF
+cat > examples/sample_transcript.jsonl <<'EOF'
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Build a /users endpoint with FastAPI. Never return the user's email in the response, it's private."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Sure. Should I use Postgres or SQLite for storage?"}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Maybe Postgres later? Hmm, no. Use SQLite, not Postgres. Keep it simple."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Got it. I suggest we also add Redis caching for speed."}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"No Redis, we don't need it. First show me the models file."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Here is models.py. I'll make search case-insensitive so 'Ali' finds 'ali'. Okay?"}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Yes, do that. And passwords must always be hashed, never stored as plain text. Also try printing the query to debug."}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Make it look nice I guess."}}
+EOF
+cat > examples/expected_intents.yaml <<'EOF'
+# Ground truth for sample_transcript.jsonl (simplified format; verify in M2)
+expected:
+  - {kind: constraint, statement: "API responses must never include the user's email.", message_index: 0}
+  - {kind: decision, statement: "Use SQLite for storage.", message_index: 2}
+  - {kind: rejected_alternative, statement: "Do not use Postgres.", message_index: 2}
+  - {kind: rejected_alternative, statement: "Do not use Redis caching.", message_index: 4}
+  - {kind: constraint, statement: "User search must be case-insensitive.", message_index: 5, speaker: agent, accepted_by_user_index: 6}
+  - {kind: constraint, statement: "Passwords must be hashed, never stored as plain text.", message_index: 6}
+must_not_extract:
+  - "Show me the models file"
+  - "Print the query to debug"
+  - "Make it look nice"
+  - "Add Redis caching"
+EOF
+echo "Part 9 done"
+
+cd ~ && python -m zipfile -c intentc-kit.zip intentc-kit/ && {
+  echo "# intentc kit (all files)"
+  find intentc-kit -type f | sort | while read -r f; do
+    echo; echo "---"; echo; echo "## File: $f"; echo
+    case "$f" in *.md) cat "$f" ;; *) echo '```'; cat "$f"; echo '```' ;; esac
+  done
+} > intentc-kit.md && cp intentc-kit.zip intentc-kit.md ~/storage/downloads/ && cp intentc-kit.md ~/storage/downloads/intentc-kit.txt && echo "All done! Check your Downloads folder."

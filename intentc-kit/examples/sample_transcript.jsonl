@@ -1,0 +1,8 @@
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Build a /users endpoint with FastAPI. Never return the user's email in the response, it's private."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Sure. Should I use Postgres or SQLite for storage?"}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Maybe Postgres later? Hmm, no. Use SQLite, not Postgres. Keep it simple."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Got it. I suggest we also add Redis caching for speed."}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"No Redis, we don't need it. First show me the models file."}}
+{"type":"assistant","sessionId":"sess-demo-001","message":{"role":"assistant","content":[{"type":"text","text":"Here is models.py. I'll make search case-insensitive so 'Ali' finds 'ali'. Okay?"}]}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Yes, do that. And passwords must always be hashed, never stored as plain text. Also try printing the query to debug."}}
+{"type":"user","sessionId":"sess-demo-001","message":{"role":"user","content":"Make it look nice I guess."}}

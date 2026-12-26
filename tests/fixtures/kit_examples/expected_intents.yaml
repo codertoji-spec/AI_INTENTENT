@@ -1,0 +1,13 @@
+# Ground truth for sample_transcript.jsonl (simplified format; verify in M2)
+expected:
+  - {kind: constraint, statement: "API responses must never include the user's email.", message_index: 0}
+  - {kind: decision, statement: "Use SQLite for storage.", message_index: 2}
+  - {kind: rejected_alternative, statement: "Do not use Postgres.", message_index: 2}
+  - {kind: rejected_alternative, statement: "Do not use Redis caching.", message_index: 4}
+  - {kind: constraint, statement: "User search must be case-insensitive.", message_index: 5, speaker: agent, accepted_by_user_index: 6}
+  - {kind: constraint, statement: "Passwords must be hashed, never stored as plain text.", message_index: 6}
+must_not_extract:
+  - "Show me the models file"
+  - "Print the query to debug"
+  - "Make it look nice"
+  - "Add Redis caching"

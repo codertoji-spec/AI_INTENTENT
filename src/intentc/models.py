@@ -1,0 +1,131 @@
+"""Data models shared by every part of intentc."""
+
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+
+# [0-9], not \d: pydantic's regex engine lets \d match non-ASCII digits.
+INTENT_ID_PATTERN = r"^INT-[0-9]{4}$"
+CHECK_ID_PATTERN = r"^CHK-[0-9]{4}$"
+
+IntentId = Annotated[str, StringConstraints(pattern=INTENT_ID_PATTERN)]
+CheckId = Annotated[str, StringConstraints(pattern=CHECK_ID_PATTERN)]
+
+
+class IntentKind(StrEnum):
+    GOAL = "goal"
+    CONSTRAINT = "constraint"
+    DECISION = "decision"
+    REJECTED_ALTERNATIVE = "rejected_alternative"
+    ASSUMPTION = "assumption"
+
+
+class IntentStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    SUPERSEDED = "superseded"
+    REJECTED = "rejected"
+
+
+class Speaker(StrEnum):
+    USER = "user"
+    AGENT = "agent"
+
+
+class CheckType(StrEnum):
+    PYTEST = "pytest"
+    HYPOTHESIS = "hypothesis"
+    SEMGREP = "semgrep"
+
+
+class CheckStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    STALE = "stale"
+    UNVERIFIABLE = "unverifiable"
+
+
+class Verdict(StrEnum):
+    VERIFIED = "verified"
+    FAILED = "failed"
+    UNVERIFIED = "unverified"
+    STALE = "stale"
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Model(BaseModel):
+    """Strict base: a typo in a hand-edited file is an error, not ignored."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class Source(Model):
+    """Where in a session an intent came from."""
+
+    session_id: str
+    transcript_path: str
+    message_index: int = Field(ge=0)
+    quote: str
+    speaker: Speaker
+
+
+class IntentAtom(Model):
+    """One durable, testable statement about the software."""
+
+    id: IntentId
+    kind: IntentKind
+    statement: str = Field(min_length=1)
+    rationale: str = ""
+    scope: list[str] = Field(default_factory=lambda: ["**"])
+    status: IntentStatus = IntentStatus.PROPOSED
+    supersedes: IntentId | None = None
+    confidence: float = Field(ge=0, le=1)
+    source: Source
+    checks: list[CheckId] = Field(default_factory=list)
+    created_at: AwareDatetime = Field(default_factory=utc_now)
+    updated_at: AwareDatetime = Field(default_factory=utc_now)
+
+
+class Check(Model):
+    """An executable check compiled from one intent."""
+
+    id: CheckId
+    intent_id: IntentId
+    type: CheckType
+    path: str | None = None
+    status: CheckStatus = CheckStatus.PROPOSED
+    hash: str | None = None
+    unverifiable_reason: str | None = None
+
+
+class ReceiptEntry(Model):
+    """The verdict for one intent."""
+
+    intent_id: IntentId
+    statement: str
+    verdict: Verdict
+    check_ids: list[CheckId] = Field(default_factory=list)
+    detail: str = ""
+
+
+class IntentChange(Model):
+    """A human-approved replacement of one intent by another."""
+
+    old_id: IntentId
+    new_id: IntentId
+    description: str = ""
+
+
+class Receipt(Model):
+    """The result of one verification run."""
+
+    created_at: AwareDatetime = Field(default_factory=utc_now)
+    git_sha: str | None = None
+    entries: list[ReceiptEntry] = Field(default_factory=list)
+    intent_changes: list[IntentChange] = Field(default_factory=list)
+    summary: str = ""

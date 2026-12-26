@@ -1,0 +1,17 @@
+id: INT-0007
+kind: constraint
+statement: "Only admin users may see user emails in API responses."
+rationale: "User changed the rule: admins need emails for support."
+scope: ["src/api/**"]
+status: approved
+supersedes: INT-0001
+confidence: 0.9
+source:
+  session_id: "sess-demo-002"
+  transcript_path: "~/.claude/projects/demo/sess-demo-002.jsonl"
+  message_index: 4
+  quote: "admins should be able to see emails"
+  speaker: user
+checks: ["CHK-0009"]
+created_at: "2026-12-27T09:00:00+05:30"
+updated_at: "2026-12-27T09:00:00+05:30"
