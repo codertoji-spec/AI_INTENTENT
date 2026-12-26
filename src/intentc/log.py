@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from intentc.store import INTENT_DIR
+from intentc.paths import INTENT_DIR
 
 LOG_NAME = "intentc.log"
 

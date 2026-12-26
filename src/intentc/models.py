@@ -4,7 +4,16 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+from intentc.redact import redact
 
 # [0-9], not \d: pydantic's regex engine lets \d match non-ASCII digits.
 INTENT_ID_PATTERN = r"^INT-[0-9]{4}$"
@@ -54,6 +63,19 @@ class Verdict(StrEnum):
     STALE = "stale"
 
 
+class Role(StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+class EventKind(StrEnum):
+    USER_MESSAGE = "user_message"
+    ASSISTANT_MESSAGE = "assistant_message"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -62,6 +84,24 @@ class Model(BaseModel):
     """Strict base: a typo in a hand-edited file is an error, not ignored."""
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class Event(Model):
+    """One normalized step of a coding session. Text is always redacted."""
+
+    session_id: str
+    index: int = Field(default=0, ge=0)  # position in the session, set when reading
+    timestamp: AwareDatetime | None = None
+    role: Role
+    kind: EventKind
+    text: str
+    tool_name: str | None = None
+    files_touched: list[str] = Field(default_factory=list)
+
+    @field_validator("text")
+    @classmethod
+    def _redact_text(cls, value: str) -> str:
+        return redact(value)
 
 
 class Source(Model):

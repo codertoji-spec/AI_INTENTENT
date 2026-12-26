@@ -3,16 +3,18 @@
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib.metadata import version as installed_version
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 
-from intentc import __version__
+from intentc.capture.install import install_hooks, uninstall_hooks
+from intentc.capture.sessions import list_sessions
 from intentc.log import get_logger
 from intentc.models import IntentStatus
-from intentc.store import INTENT_DIR, IntentStore, find_root
-from intentc.yamlio import StoreError
+from intentc.paths import INTENT_DIR, StoreError, find_root
+from intentc.store import IntentStore
 
 app = typer.Typer(
     help="The Intent Compiler: turn what you told the AI into checks it cannot edit.",
@@ -50,7 +52,7 @@ def _log_error(exc: Exception) -> None:
 
 def _version(show: bool) -> None:
     if show:
-        typer.echo(f"intentc {__version__}")
+        typer.echo(f"intentc {installed_version('intentc')}")
         raise typer.Exit
 
 
@@ -131,3 +133,41 @@ def _print_fields(data: dict[str, Any], indent: str = "") -> None:
         else:
             text = ", ".join(value) if isinstance(value, list) else value
             typer.echo(f"{indent}{key}: {'-' if text in (None, '') else text}")
+
+
+@app.command()
+def install(as_json: JsonFlag = False) -> None:
+    """Add the capture hooks to this project's Claude Code settings."""
+    with _report_errors(as_json):
+        path, changed = install_hooks(find_root())
+        if as_json:
+            _print_json({"settings": str(path), "changed": changed})
+        elif changed:
+            typer.echo(f"Added hooks to {path}\nThis file is personal: keep it out of git.")
+        else:
+            typer.echo("Hooks are already installed. Nothing changed.")
+
+
+@app.command()
+def uninstall(as_json: JsonFlag = False) -> None:
+    """Remove intentc's hooks. Your other hooks and .intent/ are kept."""
+    with _report_errors(as_json):
+        path, changed = uninstall_hooks(find_root())
+        if as_json:
+            _print_json({"settings": str(path), "changed": changed})
+        else:
+            typer.echo(f"Removed hooks from {path}" if changed else "No intentc hooks found.")
+
+
+@app.command()
+def sessions(as_json: JsonFlag = False) -> None:
+    """List recorded sessions."""
+    with _report_errors(as_json):
+        found = list_sessions(find_root())
+        if as_json:
+            _print_json(found)
+        elif not found:
+            typer.echo("No sessions recorded yet.")
+        else:
+            for s in found:
+                typer.echo(f"{s['session_id']}  {s['events']} events  last {s['last_event_at']}")

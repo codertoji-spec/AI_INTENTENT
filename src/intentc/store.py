@@ -4,9 +4,9 @@ import re
 from pathlib import Path
 
 from intentc.models import CHECK_ID_PATTERN, INTENT_ID_PATTERN, Check, IntentAtom
-from intentc.yamlio import M, StoreError, atomic_write, load_model, save_model
+from intentc.paths import INTENT_DIR, StoreError
+from intentc.yamlio import M, atomic_write, load_model, save_model
 
-INTENT_DIR = ".intent"
 SUBDIRS = ("intents", "checks", "receipts", "sessions")
 MAX_ID = 9999
 
@@ -33,15 +33,6 @@ protected_paths:
 """
 
 DEFAULT_GITIGNORE = "sessions/\nintentc.log\n"
-
-
-def find_root(start: Path | None = None) -> Path:
-    """Return the nearest folder, from start upwards, that contains .intent/."""
-    here = (start or Path.cwd()).resolve()
-    for folder in (here, *here.parents):
-        if (folder / INTENT_DIR).is_dir():
-            return folder
-    raise StoreError("No .intent/ folder found here or in any parent. Run `intentc init` first.")
 
 
 class IntentStore:

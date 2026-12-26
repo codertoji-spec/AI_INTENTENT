@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from pydantic import BaseModel, ValidationError
 
@@ -21,7 +21,8 @@ from intentc.models import (
     Speaker,
     Verdict,
 )
-from intentc.yamlio import StoreError, load_model, save_model
+from intentc.paths import StoreError
+from intentc.yamlio import load_model, save_model
 
 EXAMPLES = Path(__file__).parent / "fixtures" / "kit_examples"
 
@@ -102,7 +103,12 @@ intents = st.builds(
 )
 
 
+TINY = make_intent(confidence=3.090453084861478e-268)
+
+
 @given(first=intents, second=intents)
+@example(first=TINY, second=TINY)
+@example(first=make_intent(), second=make_intent(rationale="\x85", statement="a\u2028b"))
 def test_any_intent_round_trips(
     tmp_path_factory: pytest.TempPathFactory, first: IntentAtom, second: IntentAtom
 ) -> None:

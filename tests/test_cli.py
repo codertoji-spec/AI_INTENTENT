@@ -5,7 +5,6 @@ import pytest
 from test_models_yaml import make_intent
 from typer.testing import CliRunner
 
-from intentc import __version__
 from intentc.cli import app
 from intentc.models import Check, CheckType
 from intentc.store import IntentStore
@@ -27,7 +26,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> IntentStore:
 def test_version() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert __version__ in result.stdout
+    assert result.stdout.startswith("intentc 0.")
 
 
 def test_init(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

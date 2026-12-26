@@ -1,0 +1,10 @@
+not json
+
+[]
+"text"
+{"type":"user"}
+{"type":"user","sessionId":"s","message":null}
+{"type":"user","sessionId":"s","message":{"content":[{"type":"text"}]}}
+{"type":"assistant","sessionId":"s","message":{"content":[{"type":"brand_new_block"}]}}
+{"type":"user","sessionId":"s","message":{"content":"still read"}}
+{"type":"user","sessionId":"s","mess

@@ -7,8 +7,9 @@ from test_models_yaml import make_intent
 
 from intentc.log import get_logger
 from intentc.models import Check, CheckType
-from intentc.store import IntentStore, find_root
-from intentc.yamlio import StoreError, atomic_write
+from intentc.paths import StoreError, find_root
+from intentc.store import IntentStore
+from intentc.yamlio import atomic_write
 
 
 @pytest.fixture

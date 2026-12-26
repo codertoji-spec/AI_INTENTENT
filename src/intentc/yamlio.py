@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import shutil
 import uuid
 from pathlib import Path
@@ -12,20 +13,31 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.nodes import ScalarNode
 from ruamel.yaml.representer import RoundTripRepresenter
+from ruamel.yaml.scalarfloat import ScalarFloat
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString, ScalarString
+
+from intentc.paths import StoreError
 
 M = TypeVar("M", bound=BaseModel)
-
-
-class StoreError(Exception):
-    """A problem with files under .intent/ that the user should see."""
 
 
 class _Representer(RoundTripRepresenter):
     def represent_null(self, data: Any) -> ScalarNode:
         return self.represent_scalar("tag:yaml.org,2002:null", "null")
 
+    def represent_exact_float(self, data: ScalarFloat) -> ScalarNode:
+        # ruamel's own version keeps the written format but can change the last digit.
+        return self.represent_float(float(data))
 
+    def represent_text(self, data: str) -> ScalarNode:
+        # Unicode line breaks are lost unless quoted and escaped.
+        style = '"' if re.search("[\x85\u2028\u2029]", data) else None
+        return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_Representer.add_representer(str, _Representer.represent_text)
 _Representer.add_representer(type(None), _Representer.represent_null)
+_Representer.add_representer(ScalarFloat, _Representer.represent_exact_float)
 
 
 def _yaml() -> YAML:
@@ -71,6 +83,9 @@ def _merge(target: dict[str, Any], new: dict[str, Any]) -> None:
         if isinstance(old, dict) and isinstance(value, dict):
             _merge(old, value)
         elif key not in target or old != value:
+            if isinstance(old, ScalarString) and isinstance(value, str):
+                # ruamel would reuse the old quote style, which may not fit the new text.
+                value = DoubleQuotedScalarString(value)
             target[key] = value
 
 
