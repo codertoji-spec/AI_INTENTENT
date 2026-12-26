@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AwareDatetime,
@@ -112,6 +112,8 @@ class Source(Model):
     message_index: int = Field(ge=0)
     quote: str
     speaker: Speaker
+    # For an agent proposal: the later user message that accepted it.
+    accepted_by_user_index: int | None = Field(default=None, ge=0)
 
 
 class IntentAtom(Model):
@@ -127,6 +129,7 @@ class IntentAtom(Model):
     confidence: float = Field(ge=0, le=1)
     source: Source
     checks: list[CheckId] = Field(default_factory=list)
+    rejection_reason: str = ""
     created_at: AwareDatetime = Field(default_factory=utc_now)
     updated_at: AwareDatetime = Field(default_factory=utc_now)
 
@@ -169,3 +172,17 @@ class Receipt(Model):
     entries: list[ReceiptEntry] = Field(default_factory=list)
     intent_changes: list[IntentChange] = Field(default_factory=list)
     summary: str = ""
+
+
+class ExtractionConfig(Model):
+    min_confidence: float = Field(default=0.6, ge=0, le=1)
+
+
+class Config(Model):
+    """.intent/config.yaml. Missing keys use these defaults."""
+
+    provider: Literal["claude-cli"] = "claude-cli"
+    model: str | None = None
+    extraction: ExtractionConfig = Field(default_factory=ExtractionConfig)
+    cost_warning_tokens: int = Field(default=200_000, ge=0)
+    protected_paths: list[str] = Field(default_factory=list)

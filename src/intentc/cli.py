@@ -10,9 +10,18 @@ from typing import Annotated, Any
 import typer
 
 from intentc.capture.install import install_hooks, uninstall_hooks
-from intentc.capture.sessions import list_sessions
+from intentc.capture.sessions import (
+    extracted_up_to,
+    list_sessions,
+    mark_extracted,
+    read_events,
+    session_path,
+)
+from intentc.extract import conversation, estimate_cost
+from intentc.extract import extract as extract_intents
+from intentc.llm import ClaudeCli, LLMError
 from intentc.log import get_logger
-from intentc.models import IntentStatus
+from intentc.models import IntentStatus, utc_now
 from intentc.paths import INTENT_DIR, StoreError, find_root
 from intentc.store import IntentStore
 
@@ -34,7 +43,7 @@ def _report_errors(as_json: bool) -> Iterator[None]:
     """Turn expected failures into a short message, a log line and exit code 1."""
     try:
         yield
-    except (StoreError, OSError) as exc:
+    except (StoreError, LLMError, OSError) as exc:
         _log_error(exc)
         if as_json:
             _print_json({"error": str(exc)})
@@ -170,4 +179,116 @@ def sessions(as_json: JsonFlag = False) -> None:
             typer.echo("No sessions recorded yet.")
         else:
             for s in found:
-                typer.echo(f"{s['session_id']}  {s['events']} events  last {s['last_event_at']}")
+                typer.echo(
+                    f"{s['session_id']}  {s['events']} events  last {s['last_event_at']}"
+                    f"{'  (not extracted yet)' if s['pending'] else ''}"
+                )
+
+
+@app.command()
+def extract(
+    session: Annotated[
+        str | None, typer.Option("--session", help="Search this whole session again.")
+    ] = None,
+    all_pending: Annotated[
+        bool, typer.Option("--all-pending", help="Search everything new (the default).")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would be kept or dropped; save nothing.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Skip the cost question.")] = False,
+    as_json: JsonFlag = False,
+) -> None:
+    """Find intents in recorded sessions and save them as proposed."""
+    with _report_errors(as_json):
+        if session and all_pending:
+            raise StoreError("Use either --session or --all-pending, not both")
+        root = find_root()
+        store = IntentStore(root)
+        config = store.load_config()
+        if session:
+            work = [(session_path(root, session), 0)]
+        else:
+            # Oldest first, so that later sessions supersede earlier ones.
+            pending = [s["session_id"] for s in reversed(list_sessions(root)) if s["pending"]]
+            work = [(p, extracted_up_to(p)) for p in (session_path(root, i) for i in pending)]
+
+        loaded = [(path, first_new, read_events(path)) for path, first_new in work]
+        cost = sum(estimate_cost(conversation(events), first) for _, first, events in loaded)
+        if cost > config.cost_warning_tokens and not yes:
+            typer.confirm(f"This sends about {cost:,} tokens. Continue?", abort=True, err=True)
+
+        report = []
+        existing = store.list_intents()
+        for path, first_new, events in loaded:
+            result = extract_intents(
+                ClaudeCli(config.model),
+                conversation(events),
+                existing,
+                str(path.relative_to(root)),
+                config.extraction.min_confidence,
+                first_new,
+            )
+            existing += result.kept
+            if not dry_run:
+                for intent in result.kept:
+                    store.save_intent(intent)
+                mark_extracted(path, events)
+            get_logger(root).info(
+                "extract %s kept=%d dropped=%d dry_run=%s",
+                path.stem,
+                len(result.kept),
+                len(result.dropped),
+                dry_run,
+            )
+            report.append(
+                {
+                    "session_id": path.stem,
+                    "kept": [i.model_dump(mode="json") for i in result.kept],
+                    "dropped": [d._asdict() for d in result.dropped],
+                }
+            )
+        if as_json:
+            _print_json({"dry_run": dry_run, "sessions": report})
+        else:
+            _print_extraction(report, dry_run)
+
+
+def _print_extraction(report: list[dict[str, Any]], dry_run: bool) -> None:
+    if not report:
+        typer.echo("Nothing new to extract.")
+    for session in report:
+        kept, dropped = session["kept"], session["dropped"]
+        verb = "would be proposed" if dry_run else "proposed"
+        typer.echo(f"{session['session_id']}: {len(kept)} {verb}, {len(dropped)} dropped")
+        for i in kept:
+            replaces = f"  (replaces {i['supersedes']})" if i["supersedes"] else ""
+            typer.echo(f"  + {i['id']}  {i['kind']}  {i['statement']}{replaces}")
+            typer.echo(f'      "{i["source"]["quote"]}"')
+        for d in dropped if dry_run else []:
+            typer.echo(f"  - {d['statement']}\n      {d['reason']}")
+
+
+@app.command()
+def reject(
+    intent_id: Annotated[str, typer.Argument(metavar="ID")],
+    reason: Annotated[str, typer.Option("--reason", help="Why it is wrong.")] = "",
+    as_json: JsonFlag = False,
+) -> None:
+    """Reject a proposed intent."""
+    with _report_errors(as_json):
+        store = IntentStore(find_root())
+        intent = store.load_intent(intent_id)
+        if intent.status != IntentStatus.PROPOSED:
+            raise StoreError(
+                f"{intent_id} is {intent.status}; only proposed intents can be rejected"
+            )
+        intent.status = IntentStatus.REJECTED
+        intent.rejection_reason = reason
+        intent.updated_at = utc_now()
+        store.save_intent(intent)
+        get_logger(store.root).info("reject %s", intent_id)
+        if as_json:
+            _print_json(intent.model_dump(mode="json"))
+        else:
+            typer.echo(f"Rejected {intent_id}")

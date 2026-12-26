@@ -1,0 +1,10 @@
+{"intents": [
+  {"kind": "constraint", "statement": "API responses must never include the user's email.", "rationale": "It is private.", "scope": ["**"], "message_index": 0, "speaker": "user", "accepted_by_user_index": null, "quote": "Never return the user's email in the response", "confidence": 0.97},
+  {"kind": "decision", "statement": "Use SQLite for storage.", "rationale": "Keep it simple.", "scope": ["**"], "message_index": 2, "speaker": "user", "accepted_by_user_index": null, "quote": "Use SQLite, not Postgres.", "confidence": 0.95},
+  {"kind": "rejected_alternative", "statement": "Do not use Postgres.", "rationale": "", "scope": ["**"], "message_index": 2, "speaker": "user", "accepted_by_user_index": null, "quote": "Use SQLite, not Postgres.", "confidence": 0.93},
+  {"kind": "rejected_alternative", "statement": "Do not use Redis caching.", "rationale": "", "scope": ["**"], "message_index": 4, "speaker": "user", "accepted_by_user_index": null, "quote": "No Redis, we don't need it.", "confidence": 0.94},
+  {"kind": "constraint", "statement": "User search must be case-insensitive.", "rationale": "", "scope": ["**"], "message_index": 5, "speaker": "agent", "accepted_by_user_index": 6, "quote": "I'll make search case-insensitive so 'Ali' finds 'ali'.", "confidence": 0.9},
+  {"kind": "constraint", "statement": "Passwords must be hashed, never stored as plain text.", "rationale": "", "scope": ["**"], "message_index": 6, "speaker": "user", "accepted_by_user_index": null, "quote": "passwords must always be hashed, never stored as plain text", "confidence": 0.97},
+  {"kind": "decision", "statement": "Add Redis caching.", "rationale": "", "scope": ["**"], "message_index": 3, "speaker": "agent", "accepted_by_user_index": null, "quote": "I suggest we also add Redis caching for speed.", "confidence": 0.7},
+  {"kind": "goal", "statement": "The interface should look nice.", "rationale": "", "scope": ["**"], "message_index": 7, "speaker": "user", "accepted_by_user_index": null, "quote": "Make it look nice I guess.", "confidence": 0.2}
+]}

@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from intentc.models import CHECK_ID_PATTERN, INTENT_ID_PATTERN, Check, IntentAtom
+from intentc.models import CHECK_ID_PATTERN, INTENT_ID_PATTERN, Check, Config, IntentAtom
 from intentc.paths import INTENT_DIR, StoreError
 from intentc.yamlio import M, atomic_write, load_model, save_model
 
@@ -13,7 +13,7 @@ MAX_ID = 9999
 DEFAULT_CONFIG = """\
 # intentc configuration
 
-# claude-cli uses your Claude Code login; anthropic-api needs an API key.
+# claude-cli uses your Claude Code login.
 provider: claude-cli
 # null means the provider's default model.
 model: null
@@ -59,6 +59,9 @@ class IntentStore:
                 atomic_write(path, text)
                 written.append(path)
         return written
+
+    def load_config(self) -> Config:
+        return load_model(self.dir / "config.yaml", Config)
 
     def next_intent_id(self) -> str:
         return _next_id(self.intents_dir, "INT", INTENT_ID_PATTERN)
